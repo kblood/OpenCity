@@ -7,6 +7,7 @@
 // --play=<script of the game's --play, or only its name>: plays it in the page; its log lines say with until when to measure
 // --without=ahead (the page builds no shaders ahead), lose (no graphics context is given up), to find out what is to blame
 // A picture with nothing on it is a failure: whatever is measured then says nothing.
+// --loading: what is shown until the game is ready, a picture for each second and how long it stood still  --net=<Mbit/s>: files come no faster
 // --js-flags=<V8's switches>  --query=<text after the ?>  --fps=<n> (30; 0 lets the frames run free, for short measurements only)  --size=1920x1080  --ready=<seconds>
 import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -31,7 +32,7 @@ const FILMS = {
 };
 const { values: o } = parseArgs({ options: { site: { type: 'string' }, sound: { type: 'string' }, out: { type: 'string', default: 'test-results/bevy-web/probe' },
   do: { type: 'string', default: 'wait:3000 shot:start' }, query: { type: 'string', default: '' }, fps: { type: 'string', default: '30' },
-  size: { type: 'string', default: '1920x1080' }, ready: { type: 'string', default: '150' }, 'js-flags': { type: 'string' }, play: { type: 'string' }, without: { type: 'string', default: '' } } });
+  size: { type: 'string', default: '1920x1080' }, ready: { type: 'string', default: '150' }, 'js-flags': { type: 'string' }, play: { type: 'string' }, without: { type: 'string', default: '' }, loading: { type: 'boolean' }, net: { type: 'string' } } });
 // After a build in the same farm job the sound is still in the game's checkout there.
 const built = join(homedir(), '.opencity/gpu-farm/rust/src/assets');
 if (!o.sound && existsSync(built)) o.sound = built;
@@ -179,6 +180,20 @@ try {
     }), readFileSync(resolve(root, o.play), 'utf8'));
     query = ['--play&played.txt&--draw&--limit&900', query].filter(Boolean).join('&');
   }
+  const cdp = o.loading || o.net ? await page.createCDPSession() : null;
+  if (o.net) {
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 20, downloadThroughput: Number(o.net) * 125_000, uploadThroughput: 1_250_000 });
+  }
+  // What the browser shows, as it shows it: a picture asked for would wait for the page, which is busy.
+  const seen = [];
+  if (o.loading) {
+    cdp.on('Page.screencastFrame', ({ data, sessionId, metadata }) => {
+      seen.push({ at: metadata.timestamp * 1000 - begun, data });
+      cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
+    });
+    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 60, maxWidth: 960, maxHeight: 540 });
+  }
   await page.goto(`${home}/${query ? `?${query}` : ''}`, { waitUntil: 'load' });
   const there = () => page.evaluate(() => document.getElementById('page').hidden || document.body.classList.contains('stopped'));
   const ready = async () => {
@@ -191,6 +206,15 @@ try {
     }
   };
   await ready();
+  if (o.loading) {
+    await cdp.send('Page.stopScreencast');
+    const changed = seen.filter((f, i) => !i || f.data !== seen[i - 1].data), gaps = changed.slice(1).map((f, i) => ({ ms: Math.round(f.at - changed[i].at), at: Math.round(changed[i].at) })).sort((a, b) => b.ms - a.ms);
+    report.loading = { first: Math.round(changed[0]?.at), pictures: changed.length, still: gaps.slice(0, 5) };
+    say(`loading: first picture after ${report.loading.first} ms, ${changed.length} different ones, longest still ${gaps.slice(0, 5).map(g => `${g.ms} ms at ${g.at}`).join(', ')}`);
+    // One for each second.
+    let next = 0;
+    for (const f of changed) if (f.at >= next) { writeFileSync(join(out, `loading-${(f.at / 1000).toFixed(1).padStart(4, '0')}.jpg`), Buffer.from(f.data, 'base64')); next = f.at + 1000; }
+  }
   const state = () => page.evaluate(() => (document.body.classList.contains('stopped') ? document.getElementById('words').textContent : null));
   report.ready = (Date.now() - begun) / 1000;
   const words = await state();
