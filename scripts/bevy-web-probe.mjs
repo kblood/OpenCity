@@ -5,7 +5,8 @@
 //   until:<text>[:<seconds>] (a line of the game's log with this text)  tell (mouse, full screen, sound, memory, kept files)  reload  hide:<ms> (another tab in front)
 //   pad:<ms>:<axis>=<-1..1>,<button number>.. (a game controller that is not there; pad:0 pulls it out)
 // --play=<script of the game's --play, or only its name>: plays it in the page; its log lines say with until when to measure
-// --without=ahead (the page builds no shaders ahead), lose (no graphics context is given up), to find out what is to blame
+// --without=ahead (the page builds no shaders ahead), lose (no graphics context is given up), to find out what is to blame;
+//   webgl, unpacking: a browser that lacks it, to see what the page says then
 // A picture with nothing on it is a failure: whatever is measured then says nothing.
 // --loading: what is shown until the game is ready, a picture for each second and how long it stood still  --net=<Mbit/s>: files come no faster
 // --js-flags=<V8's switches>  --query=<text after the ?>  --fps=<n> (30; 0 lets the frames run free, for short measurements only)  --size=1920x1080  --ready=<seconds>
@@ -82,6 +83,12 @@ try {
   page.on('pageerror', e => say(`PAGE ERROR ${String(e.stack ?? e.message).slice(0, 1500)}`));
   page.on('requestfailed', r => say(`request failed: ${r.url()} ${r.failure()?.errorText}`));
   page.on('response', r => { if (r.status() >= 400) say(`HTTP ${r.status()} ${r.url()}`); });
+  // What the game hands over as downloads lands beside the pictures.
+  await browser.defaultBrowserContext().setDownloadBehavior({ policy: 'allow', downloadPath: join(out, 'downloads') });
+  await page.evaluateOnNewDocument(without => {
+    if (without.includes('webgl')) { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return /webgl/.test(kind) ? null : real.call(this, kind, ...rest); }; }
+    if (without.includes('unpacking')) delete globalThis.DecompressionStream;
+  }, without);
   await page.evaluateOnNewDocument((fps, without) => {
     const probe = globalThis.__probe = { calls: {}, frames: [], on: false };
     const names = ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'bindBufferRange', 'bindVertexArray', 'useProgram',
@@ -218,7 +225,7 @@ try {
   const state = () => page.evaluate(() => (document.body.classList.contains('stopped') ? document.getElementById('words').textContent : null));
   report.ready = (Date.now() - begun) / 1000;
   const words = await state();
-  if (words) failed = words;
+  if (words) { failed = words; await page.screenshot({ path: join(out, 'stopped.png') }).catch(() => {}); }
   say(failed ? `FAILED: ${failed}` : 'ready');
   // Every program as the browser got it, for bevy-web-shaders.mjs, with the time that building it held the page up.
   const programs = await page.evaluate(() => __probe.programs);
