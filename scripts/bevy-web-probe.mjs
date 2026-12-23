@@ -83,13 +83,18 @@ try {
     }
     // The start, with the page's clock: what the browser takes long over, and which shader it was.
     const slow = (what, since, least = 40) => { const ms = performance.now() - since; if (ms >= least) console.log(`[at ${(since / 1000).toFixed(2)} s] ${what} took ${Math.round(ms)} ms`); };
-    const about = new WeakMap();
+    const about = new WeakMap(), text = new WeakMap(), made = new WeakMap();
+    probe.programs = [];
     for (const name of ['shaderSource', 'attachShader', 'compileShader', 'linkProgram', 'getShaderParameter', 'getProgramParameter', 'getProgramInfoLog', 'getShaderInfoLog', 'getUniformBlockIndex', 'useProgram', 'drawElementsInstanced', 'drawArraysInstanced', 'drawArrays', 'getError', 'finish', 'texStorage3D', 'texSubImage3D', 'texSubImage2D', 'generateMipmap', 'readPixels', 'clientWaitSync', 'getParameter']) {
       const inner = WebGL2RenderingContext.prototype[name];
       WebGL2RenderingContext.prototype[name] = function (a, b, ...rest) {
+        if (name === 'shaderSource') text.set(a, b);
+        if (name === 'attachShader') (made.get(a) ?? made.set(a, { parts: [], ms: 0, at: 0 }).get(a)).parts.push(text.get(b));
+        if (name === 'linkProgram') { made.get(a).at = performance.now(); probe.programs.push(made.get(a)); }
         if (name === 'shaderSource') about.set(a, `${b.length} letters, ${b.split('\n').length} lines`);
         if (name === 'attachShader') about.set(a, `${about.get(a) ? `${about.get(a)} + ` : ''}${about.get(b)}`);
         const since = performance.now(), answer = inner.call(this, ...(arguments.length > 1 ? [a, b, ...rest] : arguments.length ? [a] : []));
+        if (made.has(a) && name !== 'attachShader' && name !== 'useProgram') made.get(a).ms += performance.now() - since;
         slow(`${name}${a && typeof a === 'object' && about.has(a) ? ` (${about.get(a)})` : ''}`, since);
         return answer;
       };
@@ -126,6 +131,15 @@ try {
   const words = await state();
   if (words) failed = words;
   say(failed ? `FAILED: ${failed}` : 'ready');
+  // Every program as the browser got it, for bevy-web-shaders.mjs, with the time that building it held the page up.
+  const programs = await page.evaluate(() => __probe.programs);
+  mkdirSync(join(out, 'shaders'), { recursive: true });
+  report.programs = programs.map(({ parts, ms, at }, i) => {
+    const name = String(i).padStart(2, '0');
+    parts.forEach(part => writeFileSync(join(out, 'shaders', `${name}.${/gl_Position/.test(part) ? 'vert' : 'frag'}`), part));
+    return { name, atMs: Math.round(at), ms: Math.round(ms), letters: parts.map(p => p.length) };
+  });
+  say(`${programs.length} programs, built in ${(programs.reduce((sum, p) => sum + p.ms, 0) / 1000).toFixed(1)} s: ${report.programs.map(p => `${p.name} ${p.ms} ms`).join(', ')}`);
   report.memoryMb = await page.evaluate(() => Math.round((performance.memory?.totalJSHeapSize ?? 0) / 2 ** 20));
   let at = [width / 2, height / 2];
   for (const step of failed ? [] : (FILMS[o.do] ?? o.do).split(' ').filter(Boolean)) {
