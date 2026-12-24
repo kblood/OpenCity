@@ -5,6 +5,7 @@
 // minutes and never fails: a slow machine takes several of them for its first build (the farm stops a step after 15).
 // How many compilers run side by side follows from the free memory; how many games, scripts/smoke.mjs of the game decides itself.
 // Logs, summary.json and pictures: test-results/bevy/<name>/, written as they are made: what a stopped job had done is not lost. No sound: OPENCITY_MUTE=1, and ALSA's default device is null.
+import { gzipSync } from 'node:zlib';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, hostname, tmpdir, totalmem } from 'node:os';
@@ -188,5 +189,8 @@ try {
 clearInterval(watch);
 // What the packaging wrote in the game's checkout.
 if (existsSync(join(work, 'test-results', 'linux-play'))) cpSync(join(work, 'test-results', 'linux-play'), join(out, 'linux-play'), { recursive: true });
+// The program alone is over the 100 MB a result file may have, so it travels compressed.
+const program = join(out, 'linux-play', 'OpenCityBevy');
+if (existsSync(program)) { writeFileSync(`${program}.gz`, gzipSync(readFileSync(program))); rmSync(program); }
 summary();
 process.exitCode = failed ? 1 : 0;
