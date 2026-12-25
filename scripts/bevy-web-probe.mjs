@@ -216,7 +216,12 @@ try {
     }
   };
   await ready();
-  { const to = clock(); report.load = Math.round(100 * (to[0] - from[0]) / (to[1] - from[1])); report.own = (await spent() - own) / ((Date.now() - started) / 1000); report.others = report.load / 100 * cpus().length - report.own; say(`the whole machine was ${report.load} % busy meanwhile: the browser ${report.own.toFixed(1)} cores, others ${report.others.toFixed(1)}`); }
+  const busy = async (from, own, started) => {
+    const to = clock(), load = Math.round(100 * (to[0] - from[0]) / (to[1] - from[1])), mine = (await spent() - own) / ((Date.now() - started) / 1000), others = load / 100 * cpus().length - mine;
+    say(`the whole machine was ${load} % busy meanwhile: the browser ${mine.toFixed(1)} cores, others ${others.toFixed(1)}`);
+    return { load, own: mine, others };
+  };
+  Object.assign(report, await busy(from, own, started));
   if (o.loading) {
     await cdp.send('Page.stopScreencast');
     const changed = seen.filter((f, i) => !i || f.data !== seen[i - 1].data), gaps = changed.slice(1).map((f, i) => ({ ms: Math.round(f.at - changed[i].at), at: Math.round(changed[i].at) })).sort((a, b) => b.ms - a.ms);
@@ -286,11 +291,12 @@ try {
     } else if (what === 'eval') say(JSON.stringify(await page.evaluate(step.slice(5))));
     else if (what === 'measure') {
       await page.evaluate(() => { Object.assign(__probe, { calls: {}, frames: [], on: true }); });
+      const before = [clock(), await spent(), Date.now()];
       await delay(Number(b));
       const { calls, frames } = await page.evaluate(() => { __probe.on = false; return { calls: __probe.calls, frames: __probe.frames.slice(1) }; });
       const part = (k, p) => { const all = frames.map(f => f[k]).sort((x, y) => x - y); return Number((all[Math.min(all.length - 1, Math.floor(all.length * p))] ?? 0).toFixed(1)); };
       const each = Object.fromEntries(Object.entries(calls).map(([k, n]) => [k, Math.round(n / Math.max(frames.length + 1, 1))]));
-      report.measures[a] = { frames: frames.length, apartMs: { median: part(0, 0.5), p95: part(0, 0.95), worst: part(0, 1) }, workMs: { median: part(1, 0.5), p95: part(1, 0.95), worst: part(1, 1) }, perFrame: each };
+      report.measures[a] = { frames: frames.length, apartMs: { median: part(0, 0.5), p95: part(0, 0.95), worst: part(0, 1) }, workMs: { median: part(1, 0.5), p95: part(1, 0.95), worst: part(1, 1) }, perFrame: each, ...await busy(...before) };
       say(`${a}: ${JSON.stringify(report.measures[a])}`);
     } else if (what === 'profile') {
       const cdp = await page.createCDPSession();
