@@ -11,7 +11,7 @@
 // --loading: what is shown until the game is ready, a picture for each second and how long it stood still  --net=<Mbit/s>: files come no faster
 // --yield=<names of programs, with commas>: ends at once when one of them runs (Windows)
 // --js-flags=<V8's switches>  --query=<text after the ?>  --fps=<n> (30; 0 lets the frames run free, for short measurements only)  --size=1920x1080  --ready=<seconds>
-import { execFile, execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -73,14 +73,15 @@ const begun = Date.now(), lines = [], report = { site: o.site, query: o.query, f
 const say = text => { const line = `+${((Date.now() - begun) / 1000).toFixed(1)}s ${text}`; lines.push(line); console.log(line); };
 let failed = null, heard = 0;
 // Somebody else needs the machine: the browser goes at once, and what was measured does not count.
-const others = o.yield && setInterval(() => execFile('tasklist', ['/fo', 'csv', '/nh'], { windowsHide: true, maxBuffer: 1e7 }, async (error, list) => {
-  const who = !error && list.split('\n').map(l => l.split('"')[1] ?? '').find(name => o.yield.toLowerCase().split(',').includes(name.toLowerCase().replace(/\.exe$/, '')));
-  if (!who) return;
-  clearInterval(others);
-  say(`GAVE WAY to ${who}`);
+// One PowerShell for the whole run, as tasklist takes minutes on a busy machine; it ends with this program.
+const names = (o.yield ?? '').split(',').filter(n => /^[\w+-]+$/.test(n)).map(n => `'${n}'`).join();
+const others = names && spawn('powershell', ['-NoProfile', '-Command', `while (Get-Process -Id ${process.pid} -ErrorAction Ignore) { Get-Process ${names} -ErrorAction Ignore | Select-Object -First 1 -ExpandProperty Name; Start-Sleep 3 }`], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+if (others) others.stdout.once('data', async who => {
+  say(`GAVE WAY to ${String(who).trim()}`);
+  others.kill();
   await browser.close().catch(() => {});
   process.exit(75);
-}), 3000);
+});
 try {
   const page = await browser.newPage();
   // The styles and places that go with each line of the game's log are left out.
@@ -327,7 +328,7 @@ try {
     if (now) { failed = now; say(`STOPPED: ${now}`); await page.screenshot({ path: join(out, 'stopped.png') }).catch(() => {}); break; }
   }
 } catch (error) { failed = String(error.stack ?? error); say(failed); }
-clearInterval(others);
+if (others) others.kill();
 await browser.close().catch(() => {});
 server.close();
 writeFileSync(join(out, 'report.json'), `${JSON.stringify({ ...report, failed }, null, 1)}\n`);
