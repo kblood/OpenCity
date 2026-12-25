@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { homedir } from 'node:os';
+import { cpus, homedir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -201,6 +201,9 @@ try {
     });
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 60, maxWidth: 960, maxHeight: 540 });
   }
+  const clock = () => cpus().reduce(([busy, all], { times: t }) => [busy + t.user + t.sys + t.irq, all + t.user + t.sys + t.irq + t.idle], [0, 0]), from = clock();
+  const system = await browser.target().createCDPSession(), spent = async () => (await system.send('SystemInfo.getProcessInfo')).processInfo.reduce((sum, p) => sum + p.cpuTime, 0);
+  const own = await spent(), started = Date.now();
   await page.goto(`${home}/${query ? `?${query}` : ''}`, { waitUntil: 'load' });
   const there = () => page.evaluate(() => document.getElementById('page').hidden || document.body.classList.contains('stopped'));
   const ready = async () => {
@@ -213,6 +216,7 @@ try {
     }
   };
   await ready();
+  { const to = clock(); report.load = Math.round(100 * (to[0] - from[0]) / (to[1] - from[1])); report.own = (await spent() - own) / ((Date.now() - started) / 1000); report.others = report.load / 100 * cpus().length - report.own; say(`the whole machine was ${report.load} % busy meanwhile: the browser ${report.own.toFixed(1)} cores, others ${report.others.toFixed(1)}`); }
   if (o.loading) {
     await cdp.send('Page.stopScreencast');
     const changed = seen.filter((f, i) => !i || f.data !== seen[i - 1].data), gaps = changed.slice(1).map((f, i) => ({ ms: Math.round(f.at - changed[i].at), at: Math.round(changed[i].at) })).sort((a, b) => b.ms - a.ms);
