@@ -9,8 +9,9 @@
 //   webgl, unpacking: a browser that lacks it, to see what the page says then
 // A picture with nothing on it is a failure: whatever is measured then says nothing.
 // --loading: what is shown until the game is ready, a picture for each second and how long it stood still  --net=<Mbit/s>: files come no faster
+// --yield=<names of programs, with commas>: ends at once when one of them runs (Windows)
 // --js-flags=<V8's switches>  --query=<text after the ?>  --fps=<n> (30; 0 lets the frames run free, for short measurements only)  --size=1920x1080  --ready=<seconds>
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -33,7 +34,7 @@ const FILMS = {
 };
 const { values: o } = parseArgs({ options: { site: { type: 'string' }, sound: { type: 'string' }, out: { type: 'string', default: 'test-results/bevy-web/probe' },
   do: { type: 'string', default: 'wait:3000 shot:start' }, query: { type: 'string', default: '' }, fps: { type: 'string', default: '30' },
-  size: { type: 'string', default: '1920x1080' }, ready: { type: 'string', default: '150' }, 'js-flags': { type: 'string' }, play: { type: 'string' }, without: { type: 'string', default: '' }, loading: { type: 'boolean' }, net: { type: 'string' } } });
+  size: { type: 'string', default: '1920x1080' }, ready: { type: 'string', default: '150' }, 'js-flags': { type: 'string' }, play: { type: 'string' }, yield: { type: 'string' }, without: { type: 'string', default: '' }, loading: { type: 'boolean' }, net: { type: 'string' } } });
 // After a build in the same farm job the sound is still in the game's checkout there.
 const built = join(homedir(), '.opencity/gpu-farm/rust/src/assets');
 if (!o.sound && existsSync(built)) o.sound = built;
@@ -71,6 +72,15 @@ const browser = await puppeteer.launch({ executablePath: chrome, headless: true,
 const begun = Date.now(), lines = [], report = { site: o.site, query: o.query, fps: Number(o.fps), size: o.size, measures: {} };
 const say = text => { const line = `+${((Date.now() - begun) / 1000).toFixed(1)}s ${text}`; lines.push(line); console.log(line); };
 let failed = null, heard = 0;
+// Somebody else needs the machine: the browser goes at once, and what was measured does not count.
+const others = o.yield && setInterval(() => execFile('tasklist', ['/fo', 'csv', '/nh'], { windowsHide: true, maxBuffer: 1e7 }, async (error, list) => {
+  const who = !error && list.split('\n').map(l => l.split('"')[1] ?? '').find(name => o.yield.toLowerCase().split(',').includes(name.toLowerCase().replace(/\.exe$/, '')));
+  if (!who) return;
+  clearInterval(others);
+  say(`GAVE WAY to ${who}`);
+  await browser.close().catch(() => {});
+  process.exit(75);
+}), 3000);
 try {
   const page = await browser.newPage();
   // The styles and places that go with each line of the game's log are left out.
@@ -317,6 +327,7 @@ try {
     if (now) { failed = now; say(`STOPPED: ${now}`); await page.screenshot({ path: join(out, 'stopped.png') }).catch(() => {}); break; }
   }
 } catch (error) { failed = String(error.stack ?? error); say(failed); }
+clearInterval(others);
 await browser.close().catch(() => {});
 server.close();
 writeFileSync(join(out, 'report.json'), `${JSON.stringify({ ...report, failed }, null, 1)}\n`);
