@@ -31,7 +31,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  JOB_CAP_MS, STEP_CAP_MS, UNITY_EDITOR_CAP_MS, besideLimits, chromeWrapper, claimRoom, editorJob, playerDisplayMode, visibleFarmJob, visibleFarmStep, unityEditorCommand, isGitRef, isSha, lateForWindow, memoryGuardReason, normalizeSlots, parseComputeApps, parseMeminfo, pauseWindow, repoInfo, shouldYield,
+  JOB_CAP_MS, STEP_CAP_MS, UNITY_EDITOR_CAP_MS, besideLimits, chromeWrapper, claimRoom, editorJob, playerDisplayMode, visibleFarmJob, visibleFarmStep, unityEditorCommand, isGitRef, isSha, lateForWindow, noteSpan, memoryGuardReason, normalizeSlots, parseComputeApps, parseMeminfo, pauseWindow, repoInfo, shouldYield,
   siblingUrl, stepAside, tierName, validateSteps,
 } from './core.mjs';
 import { call, exitWith, loadConfig, moduleClosure, runnerHome } from './config.mjs';
@@ -316,6 +316,7 @@ const startMachineSampler = () => startSampler({ onSample: sample => {
   // One at a time, the youngest: what it gives back may be enough for the others.
   const youngest = [...running.values()].filter(ctx => ctx.cls !== 'cpu' && ctx.stepsAt).sort((a, b) => b.startedAt - a.startedAt)[0];
   const { limits, programs } = roomNow(youngest?.child?.pid);
+  for (const ctx of running.values()) if (ctx.stepsAt) noteSpan(ctx.model, modelMb > 0);
   const aside = stepAside({ ...sample, programs }, limits, cardLowSince);
   cardLowSince = aside.lowSince;
   if (aside.reason && ![...running.values()].some(ctx => ctx.aside)) {
@@ -467,6 +468,7 @@ async function runJob(ctx) {
       if (vramTotalMb) memory.totalVramMb = vramTotalMb;
       if (vramUsedMb !== null) memory.maxVramMb = Math.max(memory.maxVramMb ?? 0, vramUsedMb);
       const { limits, programs } = roomNow(ctx.child?.pid);
+      if (ctx.stepsAt) noteSpan(ctx.model, modelMb > 0);
       const aside = stepAside({ vramUsedMb, vramTotalMb, programs }, limits, cardLowSince);
       cardLowSince = aside.lowSince;
       if (aside.reason && ctx.stepsAt && ctx.cls !== 'cpu' && !ctx.aside) makeRoom(ctx, aside.reason);
@@ -792,6 +794,18 @@ async function runJob(ctx) {
       await upload(join(work, rel), `${info.records}/${job.id}/extra/${rel}`);
     }
   } catch (caught) { note(`collecting results failed: ${caught.message}`); error ??= `collecting results failed: ${caught.message}`; }
+  // A model beside the job (yield.beside) makes measured frame times worth less: one line in the log, and a result file.
+  const model = ctx.model.length && !ctx.lost ? { process: yieldConfig.beside.process, seconds: Math.round(ctx.model.reduce((sum, { from, to }) => sum + to - from, 0) / 1000),
+    spans: ctx.model.map(({ from, to }) => ({ from: iso(from), to: iso(to) })) } : null;
+  if (model) {
+    model.text = `MODEL ON THE CARD during this job: ${model.process}, ${model.seconds} s in all, ${model.spans.map(({ from, to }) => `${from} to ${to}`).join(', ')}`;
+    try {
+      const file = join(work, info.records, job.id, 'model-on-card.json');
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, `${JSON.stringify(model, null, 1)}\n`);
+      await upload(file, `${info.records}/${job.id}/model-on-card.json`);
+    } catch (caught) { note(`model-on-card.json: ${caught.message}`); }
+  }
   if (Date.now() > uploadDeadline) note('result upload stopped after 10 min; the files uploaded so far are reported');
   clearInterval(memorySampler);
   clearTimeout(deadline);
@@ -799,6 +813,7 @@ async function runJob(ctx) {
     note(`memory: lowest MemAvailable ${memory.minAvailableMb} MB, swap in use up to ${memory.maxSwapUsedMb ?? '?'} MB`
       + `${memory.maxVramMb !== null ? `, VRAM up to ${memory.maxVramMb} of ${memory.totalVramMb} MB` : ''}`);
   }
+  if (model) note(model.text);
   if (sampler) note(`peaks of this job's process trees: VRAM ${ctx.peak.vramMb} MB, commit ${ctx.peak.commitMb} MB`);
   note(`exit ${exitCode} after ${Math.round((Date.now() - started) / 1000)} s, ${files.length} result files`);
   clearInterval(flusher);
@@ -923,7 +938,7 @@ const wake = () => { for (const finish of [...wakers]) finish(); };
 function start(job, index) {
   const cls = classOf(job);
   const ctx = { job, index, cls, slot: job.slot ?? (cls === 'cpu' && SLOTS.cpu ? 'cpu' : 'gpu'), startedAt: Date.now(), work: workDir(job.repo ?? 'opencity', index),
-    child: null, tracker: null, usage: null, peak: { vramMb: 0, commitMb: 0 }, stop: new AbortController(), yieldCtl: new AbortController(),
+    child: null, tracker: null, usage: null, model: [], peak: { vramMb: 0, commitMb: 0 }, stop: new AbortController(), yieldCtl: new AbortController(),
     releaseReason: null, lost: false, expired: false, guard: null, done: false, stepsAt: null, note: () => {} };
   running.set(job.id, ctx);
   idleSince = null;

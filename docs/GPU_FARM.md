@@ -1029,7 +1029,8 @@ from one long-lived `nvidia-smi` (`scripts/lib/nvidia-card.mjs`).
   "jobVramMb": 1500, "programs": 1, "env": { "OPENCITY_SMOKE_SIDE": "1" } }`. As long as that program is on the card (NVIDIA), these
   two amounts hold in place of the ones above, its own memory and the card's utilisation no longer make the runner yield, and
   `env` goes to every job that starts then. A job with more than `programs` programs on the card for `asideSeconds` goes back to
-  the queue too. Anything else that needs the card is made room for as before.
+  the queue too. When the model was on the card during a job's steps, the job's log ends with a line `MODEL ON THE CARD during this
+  job: ... from to`, and its results hold `<records>/<job>/model-on-card.json`: repeat a measured frame time that has it. Anything else that needs the card is made room for as before.
 - Set `memoryGuard.maxVramPercent` above what the other program and the jobs take together: that guard fails the job.
 
 ## Configuration (`~/.opencity/gpu-farm.json`, per machine, never in the repo)

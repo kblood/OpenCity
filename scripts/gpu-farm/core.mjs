@@ -553,6 +553,14 @@ export function besideLimits({ beside = null, ...settings } = {}, modelMb = 0) {
   return { ...settings, minFreeVramMb: beside.minFreeVramMb, jobVramMb: beside.jobVramMb ?? settings.jobVramMb, mostPrograms: beside.programs ?? 1 };
 }
 
+/** Writes one look into `spans` ([{ from, to }] in ms): the model was on the card. Looks at most `joinMs` apart are one span. */
+export function noteSpan(spans, on, now = Date.now(), joinMs = 15_000) {
+  if (!on) return spans;
+  const last = spans.at(-1);
+  if (last && now - last.to <= joinMs) last.to = now; else spans.push({ from: now, to: now });
+  return spans;
+}
+
 /** Why an idle runner has no room for a job on the card, or null: `minFreeVramMb` plus what a job takes (`jobVramMb`) must be free. */
 export function claimRoom({ vramUsedMb = null, vramTotalMb = null } = {}, { minFreeVramMb = 0, jobVramMb = 0 } = {}) {
   if (!(minFreeVramMb > 0)) return null;

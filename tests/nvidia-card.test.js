@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { parseCardLine, parsePmon, STALE_MS, watchNvidia } from '../scripts/lib/nvidia-card.mjs';
 import { guardCheck, linuxSample } from '../scripts/lib/peaks.mjs';
-import { besideLimits, claimRoom, stepAside } from '../scripts/gpu-farm/core.mjs';
+import { besideLimits, claimRoom, noteSpan, stepAside } from '../scripts/gpu-farm/core.mjs';
 
 test('nvidia-smi: a line of the card, and what is none', () => {
   assert.deepEqual(parseCardLine('3164, 32607, 0'), { vramUsedMb: 3164, vramTotalMb: 32607, gpuUtil: 0 });
@@ -116,4 +116,10 @@ test('beside a model: its own limits while it is on the card, one program of the
   assert.match(stepAside(card(28700, 1), on, 50_000, 60_000).reason, /3907 MB of video memory free, 4000 MB must stay free/, 'others need the card');
   assert.equal(stepAside(card(6500, 3), gone, 50_000, 60_000).reason, null, 'no limit to the programs without the model');
   assert.deepEqual(besideLimits({ minFreeVramMb: 24000 }, 22600), { minFreeVramMb: 24000 }, 'off by default');
+});
+
+test('when the model was on the card: spans, a short gap is none', () => {
+  const spans = [];
+  for (const [at, on] of [[0, false], [1000, true], [2000, true], [3000, false], [12_000, true], [60_000, true], [61_000, true]]) noteSpan(spans, on, at);
+  assert.deepEqual(spans, [{ from: 1000, to: 12_000 }, { from: 60_000, to: 61_000 }]);
 });
