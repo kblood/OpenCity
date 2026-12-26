@@ -9,13 +9,13 @@
 //   webgl, unpacking: a browser that lacks it, to see what the page says then
 // A picture with nothing on it is a failure: whatever is measured then says nothing.
 // --loading: what is shown until the game is ready, a picture for each second and how long it stood still  --net=<Mbit/s>: files come no faster
-// --yield=<names of programs, with commas>: ends at once when one of them runs (Windows)
+// --yield=<names of programs, with commas>: ends at once when one of them runs (Windows)  --free-memory=<GB>: also when less than that is free
 // --js-flags=<V8's switches>  --query=<text after the ?>  --fps=<n> (30; 0 lets the frames run free, for short measurements only)  --size=1920x1080  --ready=<seconds>
 import { execFileSync, spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { cpus, homedir } from 'node:os';
+import { cpus, freemem, homedir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -34,7 +34,7 @@ const FILMS = {
 };
 const { values: o } = parseArgs({ options: { site: { type: 'string' }, sound: { type: 'string' }, out: { type: 'string', default: 'test-results/bevy-web/probe' },
   do: { type: 'string', default: 'wait:3000 shot:start' }, query: { type: 'string', default: '' }, fps: { type: 'string', default: '30' },
-  size: { type: 'string', default: '1920x1080' }, ready: { type: 'string', default: '150' }, 'js-flags': { type: 'string' }, play: { type: 'string' }, yield: { type: 'string' }, without: { type: 'string', default: '' }, loading: { type: 'boolean' }, net: { type: 'string' } } });
+  size: { type: 'string', default: '1920x1080' }, ready: { type: 'string', default: '150' }, 'js-flags': { type: 'string' }, play: { type: 'string' }, yield: { type: 'string' }, 'free-memory': { type: 'string' }, without: { type: 'string', default: '' }, loading: { type: 'boolean' }, net: { type: 'string' } } });
 // After a build in the same farm job the sound is still in the game's checkout there.
 const built = join(homedir(), '.opencity/gpu-farm/rust/src/assets');
 if (!o.sound && existsSync(built)) o.sound = built;
@@ -76,12 +76,14 @@ let failed = null, heard = 0;
 // One PowerShell for the whole run, as tasklist takes minutes on a busy machine; it ends with this program.
 const names = (o.yield ?? '').split(',').filter(n => /^[\w+-]+$/.test(n)).map(n => `'${n}'`).join();
 const others = names && spawn('powershell', ['-NoProfile', '-Command', `while (Get-Process -Id ${process.pid} -ErrorAction Ignore) { Get-Process ${names} -ErrorAction Ignore | Select-Object -First 1 -ExpandProperty Name; Start-Sleep 3 }`], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-if (others) others.stdout.once('data', async who => {
+const giveWay = async who => {
   say(`GAVE WAY to ${String(who).trim()}`);
-  others.kill();
+  if (others) others.kill();
   await browser.close().catch(() => {});
   process.exit(75);
-});
+};
+if (others) others.stdout.once('data', giveWay);
+if (o['free-memory']) setInterval(() => { if (freemem() < Number(o['free-memory']) * 2 ** 30) giveWay('whoever needs the memory'); }, 3000).unref();
 try {
   const page = await browser.newPage();
   // The styles and places that go with each line of the game's log are left out.
