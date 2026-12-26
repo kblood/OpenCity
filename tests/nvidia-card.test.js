@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { parseCardLine, parsePmon, STALE_MS, watchNvidia } from '../scripts/lib/nvidia-card.mjs';
 import { guardCheck, linuxSample } from '../scripts/lib/peaks.mjs';
-import { claimRoom, stepAside } from '../scripts/gpu-farm/core.mjs';
+import { besideLimits, claimRoom, stepAside } from '../scripts/gpu-farm/core.mjs';
 
 test('nvidia-smi: a line of the card, and what is none', () => {
   assert.deepEqual(parseCardLine('3164, 32607, 0'), { vramUsedMb: 3164, vramTotalMb: 32607, gpuUtil: 0 });
@@ -101,4 +101,19 @@ test('claiming: room for one job on top of what must stay free; unknown is no ro
   assert.match(claimRoom(card(6608), limits), /25999 MB of video memory free, a job needs 26000 MB/);
   assert.match(claimRoom({}, limits), /unknown/);
   assert.equal(claimRoom({}, {}), null, 'off by default');
+});
+
+test('beside a model: its own limits while it is on the card, one program of the job, the old ones when it is gone', () => {
+  const settings = { minFreeVramMb: 24000, jobVramMb: 3500, asideSeconds: 10, beside: { process: 'model', minFreeVramMb: 4000, jobVramMb: 1500 } };
+  const card = (used, programs = 0) => ({ vramUsedMb: used, vramTotalMb: 32607, programs });
+  const [gone, on] = [besideLimits(settings, 0), besideLimits(settings, 22600)];
+  assert.match(claimRoom(card(25900), gone), /a job needs 27500 MB/);
+  assert.equal(claimRoom(card(25900), on), null);
+  assert.match(claimRoom(card(27200), on), /5407 MB of video memory free, a job needs 5500 MB/);
+  assert.equal(stepAside(card(27000, 1), on, 0, 60_000).reason, null, 'one may stay');
+  assert.equal(stepAside(card(27000, 2), on, 55_000, 60_000).reason, null, 'two have the time to become one');
+  assert.match(stepAside(card(27000, 2), on, 50_000, 60_000).reason, /2 of its programs on the card, 1 may be beside the model/);
+  assert.match(stepAside(card(28700, 1), on, 50_000, 60_000).reason, /3907 MB of video memory free, 4000 MB must stay free/, 'others need the card');
+  assert.equal(stepAside(card(6500, 3), gone, 50_000, 60_000).reason, null, 'no limit to the programs without the model');
+  assert.deepEqual(besideLimits({ minFreeVramMb: 24000 }, 22600), { minFreeVramMb: 24000 }, 'off by default');
 });

@@ -532,13 +532,25 @@ export function memoryGuardReason(sample = {}, { minAvailableMb = 3072, maxVramP
  * its step and gives it back to the queue with no attempt counted. `lowSince` is when it first was too little (null: it is not);
  * within `asideSeconds` the job may make room by itself (the game's scripts/smoke.mjs does) and keep going.
  * Unknown memory is no reason here (memoryGuardReason and a dead card have their own watch); claimRoom is strict instead.
+ * `programs` is how many programs of the job are on the card: more than `mostPrograms` (besideLimits) is the same reason.
  */
-export function stepAside({ vramUsedMb = null, vramTotalMb = null } = {}, { minFreeVramMb = 0, asideSeconds = 0 } = {}, lowSince = null, now = Date.now()) {
+export function stepAside({ vramUsedMb = null, vramTotalMb = null, programs = 0 } = {}, { minFreeVramMb = 0, asideSeconds = 0, mostPrograms = Infinity } = {}, lowSince = null, now = Date.now()) {
   if (!(minFreeVramMb > 0) || vramUsedMb === null || !vramTotalMb) return { lowSince: null, reason: null };
   const free = vramTotalMb - vramUsedMb;
-  if (free >= minFreeVramMb) return { lowSince: null, reason: null };
+  if (free >= minFreeVramMb && programs <= mostPrograms) return { lowSince: null, reason: null };
   const since = lowSince ?? now;
-  return { lowSince: since, reason: now - since >= asideSeconds * 1000 ? `${free} MB of video memory free, ${minFreeVramMb} MB must stay free` : null };
+  const why = free < minFreeVramMb ? `${free} MB of video memory free, ${minFreeVramMb} MB must stay free` : `${programs} of its programs on the card, ${mostPrograms} may be beside the model`;
+  return { lowSince: since, reason: now - since >= asideSeconds * 1000 ? why : null };
+}
+
+/**
+ * The yield settings that hold now. While the model of `yield.beside` ({ process, minFreeVramMb, jobVramMb, programs, env }) is on
+ * the card (`modelMb`) its memory is taken already: what must stay free is `beside.minFreeVramMb`, a job takes
+ * `beside.jobVramMb`, and at most `beside.programs` (default 1) of its programs may be on the card.
+ */
+export function besideLimits({ beside = null, ...settings } = {}, modelMb = 0) {
+  if (!beside?.process || !(beside.minFreeVramMb > 0) || !(modelMb > 0)) return settings;
+  return { ...settings, minFreeVramMb: beside.minFreeVramMb, jobVramMb: beside.jobVramMb ?? settings.jobVramMb, mostPrograms: beside.programs ?? 1 };
 }
 
 /** Why an idle runner has no room for a job on the card, or null: `minFreeVramMb` plus what a job takes (`jobVramMb`) must be free. */

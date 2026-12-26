@@ -31,7 +31,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  JOB_CAP_MS, STEP_CAP_MS, UNITY_EDITOR_CAP_MS, chromeWrapper, claimRoom, editorJob, playerDisplayMode, visibleFarmJob, visibleFarmStep, unityEditorCommand, isGitRef, isSha, lateForWindow, memoryGuardReason, normalizeSlots, parseComputeApps, parseMeminfo, pauseWindow, repoInfo, shouldYield,
+  JOB_CAP_MS, STEP_CAP_MS, UNITY_EDITOR_CAP_MS, besideLimits, chromeWrapper, claimRoom, editorJob, playerDisplayMode, visibleFarmJob, visibleFarmStep, unityEditorCommand, isGitRef, isSha, lateForWindow, memoryGuardReason, normalizeSlots, parseComputeApps, parseMeminfo, pauseWindow, repoInfo, shouldYield,
   siblingUrl, stepAside, tierName, validateSteps,
 } from './core.mjs';
 import { call, exitWith, loadConfig, moduleClosure, runnerHome } from './config.mjs';
@@ -129,6 +129,19 @@ const blender = blenderPath && existsSync(blenderPath)
 // busy, and only claim after `quietSeconds` of continuous quiet.
 const yieldConfig = { vramMb: 1500, util: 40, quietSeconds: 0, ...config.yield };
 let quietSince = Date.now();
+// yield.beside: a model that jobs may run beside (core.besideLimits). What it holds on the card, as of the last look.
+let modelMb = 0;
+const isModel = pid => { try { return readFileSync(`/proc/${pid}/comm`, 'utf8').trim() === yieldConfig.beside.process; } catch { return false; } };
+const besideOn = Boolean(yieldConfig.beside?.process && nvidiaWatch);
+/** The yield settings that hold now, and how many programs of the job under `rootPid` are on the card (counted beside the model only). */
+function roomNow(rootPid = null) {
+  if (!besideOn) return { limits: windows ? {} : yieldConfig, programs: 0 };
+  const held = nvidiaWatch.held();
+  modelMb = [...held].reduce((sum, [pid, mb]) => sum + (isModel(pid) ? mb : 0), 0);
+  const parent = pid => { try { const stat = readFileSync(`/proc/${pid}/stat`, 'utf8'); return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]); } catch { return 0; } };
+  const under = pid => { for (let at = pid; at > 1; at = parent(at)) if (at === rootPid) return true; return false; };
+  return { limits: besideLimits(yieldConfig, modelMb), programs: modelMb && rootPid ? [...held.keys()].filter(under).length : 0 };
+}
 let foreignVramMb = null; // VRAM other programs held at the last idle check (admission's foreign GPU use)
 function yieldReason() {
   let apps, util;
@@ -139,9 +152,15 @@ function yieldReason() {
   } else {
     apps = parseComputeApps(nvidia(['--query-compute-apps=pid,used_memory', '--format=csv,noheader,nounits']));
     util = Number(nvidia(['--query-gpu=utilization.gpu', '--format=csv,noheader,nounits']).trim().split(/\r?\n/)[0]) || 0;
+    if (besideOn) {
+      const model = new Set(apps.filter(app => isModel(app.pid)).map(app => app.pid));
+      modelMb = apps.reduce((sum, app) => sum + (model.has(app.pid) ? app.mb : 0), 0);
+      apps = apps.filter(app => !model.has(app.pid));
+      if (model.size) util = 0; // whose work it is cannot be told; other programs still show by their memory
+    }
   }
   foreignVramMb = apps.reduce((sum, app) => sum + (Number(app.mb) || 0), 0);
-  const reason = shouldYield({ apps, util }, { yieldVramMb: yieldConfig.vramMb, yieldUtil: yieldConfig.util }) ?? (windows ? null : claimRoom(cardMemory(), yieldConfig));
+  const reason = shouldYield({ apps, util }, { yieldVramMb: yieldConfig.vramMb, yieldUtil: yieldConfig.util }) ?? (windows ? null : claimRoom(cardMemory(), besideLimits(yieldConfig, modelMb)));
   if (reason) { quietSince = Date.now(); return reason; }
   const quietFor = (Date.now() - quietSince) / 1000;
   return quietFor < yieldConfig.quietSeconds ? `GPU quiet for ${Math.round(quietFor)} s of ${yieldConfig.quietSeconds}` : null;
@@ -295,10 +314,11 @@ const startMachineSampler = () => startSampler({ onSample: sample => {
   }
   // Room for another program first (yield.minFreeVramMb): that job goes back to the queue, one the guard stops has failed.
   // One at a time, the youngest: what it gives back may be enough for the others.
-  const aside = stepAside(sample, windows ? {} : yieldConfig, cardLowSince);
+  const youngest = [...running.values()].filter(ctx => ctx.cls !== 'cpu' && ctx.stepsAt).sort((a, b) => b.startedAt - a.startedAt)[0];
+  const { limits, programs } = roomNow(youngest?.child?.pid);
+  const aside = stepAside({ ...sample, programs }, limits, cardLowSince);
   cardLowSince = aside.lowSince;
   if (aside.reason && ![...running.values()].some(ctx => ctx.aside)) {
-    const youngest = [...running.values()].filter(ctx => ctx.cls !== 'cpu' && ctx.stepsAt).sort((a, b) => b.startedAt - a.startedAt)[0];
     if (youngest) { makeRoom(youngest, aside.reason); return; }
   }
   const breach = guardCheck(sample, jobs, guardLimits);
@@ -446,7 +466,8 @@ async function runJob(ctx) {
       const { vramUsedMb, vramTotalMb } = cardMemory();
       if (vramTotalMb) memory.totalVramMb = vramTotalMb;
       if (vramUsedMb !== null) memory.maxVramMb = Math.max(memory.maxVramMb ?? 0, vramUsedMb);
-      const aside = stepAside({ vramUsedMb, vramTotalMb }, yieldConfig, cardLowSince);
+      const { limits, programs } = roomNow(ctx.child?.pid);
+      const aside = stepAside({ vramUsedMb, vramTotalMb, programs }, limits, cardLowSince);
       cardLowSince = aside.lowSince;
       if (aside.reason && ctx.stepsAt && ctx.cls !== 'cpu' && !ctx.aside) makeRoom(ctx, aside.reason);
       const reason = ctx.child && !ctx.aside && !memory.guard && memoryGuardReason({ availableMb, vramUsedMb, vramTotalMb }, config.memoryGuard);
@@ -621,7 +642,7 @@ async function runJob(ctx) {
     // tmpfs.
     jobTmp = join(tmpRoot, job.id);
     mkdirSync(jobTmp, { recursive: true });
-    const env = { ...process.env, ...(config.env ?? {}), ...job.env, OPENCITY_LOCK_HELD: '1', OPENCITY_LOCK_ROOT: lockRoot,
+    const env = { ...process.env, ...(config.env ?? {}), ...(besideOn && modelMb ? yieldConfig.beside.env : {}), ...job.env, OPENCITY_LOCK_HELD: '1', OPENCITY_LOCK_ROOT: lockRoot,
       OPENCITY_SMOKE_GPU: '1', ...(tierName(config.maxTier) ? { OPENCITY_MAX_TIER: tierName(config.maxTier) } : {}), OPENCITY_FARM_JOB: job.id, OPENCITY_FARM_MACHINE: config.machine, OPENCITY_FARM_GPU: gpu,
       TMPDIR: jobTmp, TMP: jobTmp, TEMP: jobTmp };
     if (MULTI) {

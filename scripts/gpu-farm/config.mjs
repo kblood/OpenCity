@@ -13,6 +13,8 @@
 //                 minFreeVramMb (Linux): video memory that stays free for another program, during a job too: a job that leaves
 //                 less for asideSeconds (default 0) is stopped and goes back to the queue, no attempt counted. A job is
 //                 claimed only with jobVramMb (what one takes) free on top. See core.stepAside and claimRoom.
+//                 beside (Linux, NVIDIA): { process, minFreeVramMb, jobVramMb, programs, env }: while the program of that name
+//                 (a model) is on the card, a job may run beside it under these limits, with this env. See core.besideLimits.
 //   nice          Linux nice level for job steps (default 10 when yield is configured, else 0).
 //   maxTier       heaviest quality tier this runner takes (MINIMAL, LOW, MEDIUM, HIGH); jobs above it go elsewhere.
 //   browser       false: no browser jobs (smokes, benches) unless pinned here with --machine=; builds and Blender only.
