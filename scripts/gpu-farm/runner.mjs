@@ -31,8 +31,8 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  JOB_CAP_MS, STEP_CAP_MS, UNITY_EDITOR_CAP_MS, chromeWrapper, editorJob, playerDisplayMode, visibleFarmJob, visibleFarmStep, unityEditorCommand, isGitRef, isSha, lateForWindow, memoryGuardReason, normalizeSlots, parseComputeApps, parseMeminfo, pauseWindow, repoInfo, shouldYield,
-  siblingUrl, tierName, validateSteps,
+  JOB_CAP_MS, STEP_CAP_MS, UNITY_EDITOR_CAP_MS, chromeWrapper, claimRoom, editorJob, playerDisplayMode, visibleFarmJob, visibleFarmStep, unityEditorCommand, isGitRef, isSha, lateForWindow, memoryGuardReason, normalizeSlots, parseComputeApps, parseMeminfo, pauseWindow, repoInfo, shouldYield,
+  siblingUrl, stepAside, tierName, validateSteps,
 } from './core.mjs';
 import { call, exitWith, loadConfig, moduleClosure, runnerHome } from './config.mjs';
 import { killStepTree, removeTree, runStep } from './step.mjs';
@@ -43,6 +43,7 @@ import { cpuPercentFrom, governSelf } from './governor.mjs';
 import { classOf } from '../lib/job-class.mjs';
 import { stopPid, sweepLeftovers } from '../lib/job-hygiene.mjs';
 import { DEFAULT_GUARD, guardCheck, PeakTracker, startSampler } from '../lib/peaks.mjs';
+import { watchNvidia } from '../lib/nvidia-card.mjs';
 import { missingSyncedFiles, readLock, syncedDirs } from '../../tools/vendor-dirs.mjs';
 import { buildPlatform, publishBuild } from './unity-build.mjs';
 import { guardPlayer, playerArgsProblem } from '../lib/player-network.mjs';
@@ -101,6 +102,10 @@ function amdCard() {
     totalMb: Math.round(Number(read(`${dir}/mem_info_vram_total`)) / 2 ** 20) };
 }
 const amd = amdCard();
+// An NVIDIA card on Linux says it through nvidia-smi (one long-lived child, scripts/lib/nvidia-card.mjs).
+const nvidiaWatch = process.platform === 'linux' && !amd && nvidia(['--query-gpu=name', '--format=csv,noheader']).trim() ? watchNvidia() : null;
+/** The card's memory now: { vramUsedMb, vramTotalMb }, null where nobody can say. */
+const cardMemory = () => (amd ? { vramUsedMb: amd.usedMb(), vramTotalMb: amd.totalMb } : nvidiaWatch?.latest() ?? { vramUsedMb: null, vramTotalMb: null });
 const gpuInfo = () => {
   const [name = null, driver = null] = nvidia(['--query-gpu=name,driver_version', '--format=csv,noheader']).split(/\r?\n/)[0].split(',').map(s => s.trim());
   if (name) return { gpu: config.gpu || name, driver };
@@ -136,7 +141,7 @@ function yieldReason() {
     util = Number(nvidia(['--query-gpu=utilization.gpu', '--format=csv,noheader,nounits']).trim().split(/\r?\n/)[0]) || 0;
   }
   foreignVramMb = apps.reduce((sum, app) => sum + (Number(app.mb) || 0), 0);
-  const reason = shouldYield({ apps, util }, { yieldVramMb: yieldConfig.vramMb, yieldUtil: yieldConfig.util });
+  const reason = shouldYield({ apps, util }, { yieldVramMb: yieldConfig.vramMb, yieldUtil: yieldConfig.util }) ?? (windows ? null : claimRoom(cardMemory(), yieldConfig));
   if (reason) { quietSince = Date.now(); return reason; }
   const quietFor = (Date.now() - quietSince) / 1000;
   return quietFor < yieldConfig.quietSeconds ? `GPU quiet for ${Math.round(quietFor)} s of ${yieldConfig.quietSeconds}` : null;
@@ -260,6 +265,14 @@ const guardLimits = (() => {
   if (!(given.minAvailableMb > 0)) given.minAvailableMb = 0;
   return given;
 })();
+let cardLowSince = null; // since when less than yield.minFreeVramMb is free
+/** Stops a job's running step for another program on the card; the job then goes back to the queue (Released). */
+function makeRoom(ctx, reason) {
+  ctx.aside = reason;
+  ctx.note(`${reason}; stopping the step, the job goes back to the queue`);
+  say(`${ctx.job.id}: ${reason}; making room, the job goes back to the queue`);
+  try { if (ctx.child) ctx.kill(ctx.child); } catch (error) { ctx.note(`could not stop the step: ${error.message}`); }
+}
 let idleSample = null; // the last sample taken with nothing running: admission's idle baseline
 const vramHistory = []; // [{ t, mb }] over the last 10 s: admission's plateau test
 // A sample older than this is not reported: a sampler that died (its PowerShell child exited, a WMI hang) must not keep
@@ -278,7 +291,15 @@ const startMachineSampler = () => startSampler({ onSample: sample => {
     ctx.usage = ctx.tracker.add(sample);
     ctx.peak.vramMb = Math.max(ctx.peak.vramMb, ctx.usage.vramMb);
     ctx.peak.commitMb = Math.max(ctx.peak.commitMb, ctx.usage.commitMb);
-    jobs.push({ id: ctx.job.id, class: ctx.cls, startedAt: ctx.startedAt, usage: ctx.usage, stopping: Boolean(ctx.guard) });
+    jobs.push({ id: ctx.job.id, class: ctx.cls, startedAt: ctx.startedAt, usage: ctx.usage, stopping: Boolean(ctx.guard || ctx.aside) });
+  }
+  // Room for another program first (yield.minFreeVramMb): that job goes back to the queue, one the guard stops has failed.
+  // One at a time, the youngest: what it gives back may be enough for the others.
+  const aside = stepAside(sample, windows ? {} : yieldConfig, cardLowSince);
+  cardLowSince = aside.lowSince;
+  if (aside.reason && ![...running.values()].some(ctx => ctx.aside)) {
+    const youngest = [...running.values()].filter(ctx => ctx.cls !== 'cpu' && ctx.stepsAt).sort((a, b) => b.startedAt - a.startedAt)[0];
+    if (youngest) { makeRoom(youngest, aside.reason); return; }
   }
   const breach = guardCheck(sample, jobs, guardLimits);
   const victim = breach && running.get(breach.victim);
@@ -415,16 +436,20 @@ async function runJob(ctx) {
   // The memory guard stops the running step's whole tree when RAM runs low or the GPU's VRAM is nearly full (core.mjs
   // memoryGuardReason: what hung Mint on 2026-12-05). config.memoryGuard: { minAvailableMb, maxVramPercent }; 0 = off.
   // With several slots the sampler's guard (above) does this for all of them.
-  const memory = { minAvailableMb: null, maxSwapUsedMb: null, totalSwapMb: null, maxVramMb: null, guard: null };
+  const memory = { minAvailableMb: null, maxSwapUsedMb: null, totalSwapMb: null, maxVramMb: null, totalVramMb: null, guard: null };
   const sampleMemory = () => {
     if (windows || MULTI) return;
     try {
       const { availableMb, swapUsedMb } = parseMeminfo(readFileSync('/proc/meminfo', 'utf8'));
       if (availableMb !== null) memory.minAvailableMb = Math.min(memory.minAvailableMb ?? Infinity, availableMb);
       if (swapUsedMb !== null) memory.maxSwapUsedMb = Math.max(memory.maxSwapUsedMb ?? 0, swapUsedMb);
-      const vramUsedMb = amd ? amd.usedMb() : null;
+      const { vramUsedMb, vramTotalMb } = cardMemory();
+      if (vramTotalMb) memory.totalVramMb = vramTotalMb;
       if (vramUsedMb !== null) memory.maxVramMb = Math.max(memory.maxVramMb ?? 0, vramUsedMb);
-      const reason = ctx.child && !memory.guard && memoryGuardReason({ availableMb, vramUsedMb, vramTotalMb: amd?.totalMb ?? null }, config.memoryGuard);
+      const aside = stepAside({ vramUsedMb, vramTotalMb }, yieldConfig, cardLowSince);
+      cardLowSince = aside.lowSince;
+      if (aside.reason && ctx.stepsAt && ctx.cls !== 'cpu' && !ctx.aside) makeRoom(ctx, aside.reason);
+      const reason = ctx.child && !ctx.aside && !memory.guard && memoryGuardReason({ availableMb, vramUsedMb, vramTotalMb }, config.memoryGuard);
       if (reason) {
         memory.guard = reason;
         note(`memory guard: ${reason}; stopping the step and everything it started`);
@@ -471,6 +496,7 @@ async function runJob(ctx) {
   const boundary = () => {
     if (ctx.lost) throw new Error('claim lost');
     if (ctx.expired) throw new Error(`the job cap of ${Math.round(JOB_CAP_MS / 60_000)} min was reached`);
+    if (ctx.aside) throw new Released(ctx.aside);
     if (ctx.releaseReason) {
       const window = readWindow();
       if (window.state === 'active' && window.release) throw new Released(ctx.releaseReason);
@@ -685,10 +711,12 @@ async function runJob(ctx) {
       }
       if (exitCode !== 0) break;
     }
+    // Stopped to make room: not its fault. A last step that ended well all the same is a result, and is kept.
+    if (ctx.aside && exitCode !== 0 && !ctx.lost && !ctx.expired && !memory.guard && !ctx.guard) throw new Released(ctx.aside);
     if (memory.guard) error = `memory guard stopped the job: ${memory.guard}`;
     if (ctx.guard) error = `guard stopped the job: ${ctx.guard}`;
   } catch (caught) {
-    if (caught instanceof Released || (ctx.releaseReason && !ctx.lost && !ctx.expired)) released = ctx.releaseReason;
+    if (caught instanceof Released || (ctx.releaseReason && !ctx.lost && !ctx.expired)) released = caught instanceof Released ? caught.message : ctx.releaseReason;
     else {
       error = caught.message;
       note(`error: ${error}`);
@@ -748,7 +776,7 @@ async function runJob(ctx) {
   clearTimeout(deadline);
   if (memory.minAvailableMb !== null) {
     note(`memory: lowest MemAvailable ${memory.minAvailableMb} MB, swap in use up to ${memory.maxSwapUsedMb ?? '?'} MB`
-      + `${memory.maxVramMb !== null ? `, VRAM up to ${memory.maxVramMb} of ${amd.totalMb} MB` : ''}`);
+      + `${memory.maxVramMb !== null ? `, VRAM up to ${memory.maxVramMb} of ${memory.totalVramMb} MB` : ''}`);
   }
   if (sampler) note(`peaks of this job's process trees: VRAM ${ctx.peak.vramMb} MB, commit ${ctx.peak.commitMb} MB`);
   note(`exit ${exitCode} after ${Math.round((Date.now() - started) / 1000)} s, ${files.length} result files`);
@@ -917,7 +945,9 @@ let lastWaiting = null; // the broker's last `waiting` (why admission started no
 // Admission settings sent with every claim: the config's `admission` overrides, with the foreign-VRAM limit defaulting to
 // this runner's own yield threshold. Otherwise a runner that tolerates a small model on its GPU (Mint: yield.vramMb
 // 4000) would be refused every GPU job by the broker's default 1500 MB while it does not yield itself.
-const admissionCapacity = { yieldVramMb: yieldConfig.vramMb, ...(config.admission ?? {}) };
+// What must stay free for another program (yield.minFreeVramMb) is admission's reserve too.
+const admissionCapacity = { yieldVramMb: yieldConfig.vramMb, ...(config.admission ?? {}),
+  ...(yieldConfig.minFreeVramMb > 0 && !windows ? { reserve: { vramMb: yieldConfig.minFreeVramMb, ...(config.admission?.reserve ?? {}) } } : {}) };
 idleSince = Date.now();
 for (;;) {
   if (!draining && existsSync(stopFile)) { draining = 'stop'; say(`STOP file present; ${running.size ? `finishing ${running.size} job(s), then ` : ''}exiting`); }
@@ -987,3 +1017,4 @@ for (;;) {
   }
 }
 sampler?.stop();
+nvidiaWatch?.stop();

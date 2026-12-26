@@ -527,6 +527,29 @@ export function memoryGuardReason(sample = {}, { minAvailableMb = 3072, maxVramP
 }
 
 /**
+ * Why a job must make room for another program on the card, or null: less than `minFreeVramMb` (yield.minFreeVramMb) is free,
+ * the job's own use counted. That is what a model needs to load at any time. The job did nothing wrong, so the runner stops
+ * its step and gives it back to the queue with no attempt counted. `lowSince` is when it first was too little (null: it is not);
+ * within `asideSeconds` the job may make room by itself (the game's scripts/smoke.mjs does) and keep going.
+ * Unknown memory is no reason here (memoryGuardReason and a dead card have their own watch); claimRoom is strict instead.
+ */
+export function stepAside({ vramUsedMb = null, vramTotalMb = null } = {}, { minFreeVramMb = 0, asideSeconds = 0 } = {}, lowSince = null, now = Date.now()) {
+  if (!(minFreeVramMb > 0) || vramUsedMb === null || !vramTotalMb) return { lowSince: null, reason: null };
+  const free = vramTotalMb - vramUsedMb;
+  if (free >= minFreeVramMb) return { lowSince: null, reason: null };
+  const since = lowSince ?? now;
+  return { lowSince: since, reason: now - since >= asideSeconds * 1000 ? `${free} MB of video memory free, ${minFreeVramMb} MB must stay free` : null };
+}
+
+/** Why an idle runner has no room for a job on the card, or null: `minFreeVramMb` plus what a job takes (`jobVramMb`) must be free. */
+export function claimRoom({ vramUsedMb = null, vramTotalMb = null } = {}, { minFreeVramMb = 0, jobVramMb = 0 } = {}) {
+  if (!(minFreeVramMb > 0)) return null;
+  if (vramUsedMb === null || !vramTotalMb) return 'free video memory is unknown';
+  const [free, need] = [vramTotalMb - vramUsedMb, minFreeVramMb + jobVramMb];
+  return free < need ? `${free} MB of video memory free, a job needs ${need} MB (${minFreeVramMb} MB must stay free)` : null;
+}
+
+/**
  * The /bin/sh wrapper a Linux runner points CHROME_PATH at, so `chromeArgs` from its config reach every Chrome a smoke
  * launches. Chrome keeps only the LAST --enable-features / --disable-features switch, and Puppeteer always passes both
  * after ours, so those two lists are merged into the caller's switches (or appended when the caller has none) instead

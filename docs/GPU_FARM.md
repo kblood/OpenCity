@@ -915,7 +915,7 @@ requalification smokes, and the first one did this:
 
 Three things changed:
 1. **The flag is gone.** The runner removes `HigherRendererMemoryLimit` from `chromeArgs`.
-2. **A memory guard.** On Linux the runner samples free RAM and AMD VRAM every second while a step runs. If
+2. **A memory guard.** On Linux the runner samples free RAM and VRAM (AMD, NVIDIA) every second while a step runs. If
    MemAvailable drops under `memoryGuard.minAvailableMb` (3072) or VRAM passes `memoryGuard.maxVramPercent` (85 %), it
    stops the step and everything the step started. The job then fails with `memory guard stopped the job: ...`. At
    17:41:46 on the day of the hang, about 20 s before the box hung, Mint had 2.8 GB free and 20 GB of VRAM in use.
@@ -1015,6 +1015,17 @@ If another program holds at least `yield.vramMb` or the GPU is at least `yield.u
 `yielding` and claims nothing. It claims again only after `yield.quietSeconds` of continuous quiet. The voice lane is
 never asked for anything. A job that is already running is not interrupted; it is capped at 15 min per step.
 
+**Room for another program, during a job too (Linux).** `yield.minFreeVramMb` is video memory that must stay free, for
+instance what a local model needs to load at any time. The runner reads the card every second, AMD from sysfs and NVIDIA
+from one long-lived `nvidia-smi` (`scripts/lib/nvidia-card.mjs`).
+- It claims a job only while `minFreeVramMb` + `yield.jobVramMb` (what one job takes) is free. A card that does not
+  answer has no room.
+- When a running job, or another program beside it, leaves less than `minFreeVramMb` for `yield.asideSeconds` (default
+  0), the runner stops the step and gives the job back to the queue. No attempt is counted and it is not a failure.
+  In those seconds the game's own `scripts/smoke.mjs` can make room by itself (`OPENCITY_SMOKE_CARD_KEEP` in `env`) and
+  play that script again later, which keeps what the job has done so far.
+- Set `memoryGuard.maxVramPercent` above what the other program and the jobs take together: that guard fails the job.
+
 ## Configuration (`~/.opencity/gpu-farm.json`, per machine, never in the repo)
 
 ```jsonc
@@ -1027,7 +1038,8 @@ never asked for anything. A job that is already running is not interrupted; it i
   "chromeArgs": ["--use-angle=vulkan", "--enable-features=Vulkan"],  // Linux only; HigherRendererMemoryLimit is stripped
   "env": { "DRI_PRIME": "pci-0000_03_00_0" },                         // optional, Linux
   "gpu": "AMD Radeon RX 7900 XTX (radeonsi)",                         // optional name override (no nvidia-smi)
-  "yield": { "baselineMb": 30, "vramMb": 4000, "util": 50, "quietSeconds": 30 },
+  "yield": { "baselineMb": 30, "vramMb": 4000, "util": 50, "quietSeconds": 30,
+             "minFreeVramMb": 24000, "jobVramMb": 2500, "asideSeconds": 10 },  // these three optional: room for another program
   "nice": 10,
   "maxTier": "MEDIUM",                                                // optional: heaviest quality tier this runner takes
   "browser": false,                                                   // optional: no Chrome jobs unless pinned here

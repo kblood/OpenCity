@@ -10,6 +10,9 @@
 //   chrome        Chrome/Chromium binary for puppeteer (becomes CHROME_PATH).
 //   env           extra env for job steps, e.g. { "DISPLAY": ":0" } on Linux.
 //   yield         { vramMb, util, quietSeconds } GPU back-off for shared GPUs (Mint's TTS), see core.shouldYield.
+//                 minFreeVramMb (Linux): video memory that stays free for another program, during a job too: a job that leaves
+//                 less for asideSeconds (default 0) is stopped and goes back to the queue, no attempt counted. A job is
+//                 claimed only with jobVramMb (what one takes) free on top. See core.stepAside and claimRoom.
 //   nice          Linux nice level for job steps (default 10 when yield is configured, else 0).
 //   maxTier       heaviest quality tier this runner takes (MINIMAL, LOW, MEDIUM, HIGH); jobs above it go elsewhere.
 //   browser       false: no browser jobs (smokes, benches) unless pinned here with --machine=; builds and Blender only.

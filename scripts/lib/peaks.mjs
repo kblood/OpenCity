@@ -3,14 +3,16 @@
 //            TotalVirtualMemorySize/FreeVirtualMemory), every process (pid, ppid, start, PrivatePageCount, CPU time) and the
 //            per-process GPU memory counters (GPUProcessMemory DedicatedUsage/SharedUsage per pid_N). The child exits on
 //            its own when the process that started it is gone.
-//   Linux:   in-process reads of /proc/meminfo, sysfs VRAM (amdgpu), /proc/<pid>/stat + status (VmRSS) and the
-//            drm-memory-vram lines of /proc/<pid>/fdinfo for the processes in tracked job trees.
+//   Linux:   in-process reads of /proc/meminfo, sysfs VRAM (amdgpu; an NVIDIA card through scripts/lib/nvidia-card.mjs),
+//            /proc/<pid>/stat + status (VmRSS) and the drm-memory-vram lines of /proc/<pid>/fdinfo (NVIDIA: pmon) for the
+//            processes in tracked job trees.
 // A job's usage is the sum over its process tree (descendantPids from scripts/gpu-farm/core.mjs, start-time scoped).
 // The sampler never throws: a dead sampler only means admission falls back to seed costs.
 import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync, readlinkSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { descendantPids } from '../gpu-farm/core.mjs';
+import { watchNvidia } from './nvidia-card.mjs';
 
 const MB = 1024 * 1024;
 const num = value => { const n = Number(value); return Number.isFinite(n) ? n : null; };
@@ -201,8 +203,8 @@ function linuxBootMs() {
 }
 const read = path => { try { return readFileSync(path, 'utf8'); } catch { return null; } };
 
-/** One Linux sample, read in-process. `trackedPids` are the processes whose fdinfo VRAM is read. */
-export function linuxSample(roots = []) {
+/** One Linux sample, read in-process. `roots` name the trees whose VRAM is read; `nvidia` is a watchNvidia() where sysfs has no card. */
+export function linuxSample(roots = [], nvidia = null) {
   const boot = linuxBootMs();
   const procs = [];
   let names = [];
@@ -217,7 +219,9 @@ export function linuxSample(roots = []) {
   }
   const gpu = new Map();
   const tracked = new Set(roots.flatMap(({ pid, since }) => [pid, ...descendantPids(procs, pid, since)]));
+  const held = nvidia && tracked.size ? nvidia.held() : null;
   for (const pid of tracked) {
+    if (held?.get(pid)) { gpu.set(pid, { dedicatedMb: held.get(pid), sharedMb: 0 }); continue; }
     let fds = [];
     try { fds = readdirSync(`/proc/${pid}/fdinfo`); } catch { continue; }
     const texts = [];
@@ -237,7 +241,8 @@ export function linuxSample(roots = []) {
       if (used !== null && total) { vramUsedMb = Math.round(used / MB); vramTotalMb = Math.round(total / MB); break; }
     }
   } catch { /* no sysfs */ }
-  const util = num(read('/sys/class/drm/card0/device/gpu_busy_percent')?.trim() ?? read('/sys/class/drm/card1/device/gpu_busy_percent')?.trim());
+  let util = num(read('/sys/class/drm/card0/device/gpu_busy_percent')?.trim() ?? read('/sys/class/drm/card1/device/gpu_busy_percent')?.trim());
+  if (nvidia && vramTotalMb === null) ({ vramUsedMb, vramTotalMb, gpuUtil: util } = nvidia.latest());
   const mem = parseLinuxMeminfo(read('/proc/meminfo'));
   return { t: Date.now(), vramUsedMb, vramTotalMb, gpuUtil: util, ...mem,
     commitFreeMb: mem.commitLimitMb !== null && mem.commitUsedMb !== null ? mem.commitLimitMb - mem.commitUsedMb : null, procs, gpu };
@@ -254,6 +259,7 @@ export function startSampler({ intervalMs = 1500, platform = process.platform, o
   let child = null;
   let timer = null;
   let stopped = false;
+  let nvidia = null;
   const roots = new Map();
   const deliver = sample => {
     latest = sample;
@@ -288,9 +294,12 @@ export function startSampler({ intervalMs = 1500, platform = process.platform, o
       child.unref?.();
       child.stdout.unref?.();
     } else if (platform === 'linux') {
+      let sysfs = false;
+      try { sysfs = readdirSync('/sys/class/drm').some(card => read(`/sys/class/drm/${card}/device/mem_info_vram_total`) !== null); } catch { /* no sysfs */ }
+      if (!sysfs && read('/proc/driver/nvidia/version')) nvidia = watchNvidia();
       const tick = () => {
         if (stopped) return;
-        try { deliver(linuxSample([...roots.entries()].map(([pid, since]) => ({ pid, since })))); } catch (error) { onError(error); }
+        try { deliver(linuxSample([...roots.entries()].map(([pid, since]) => ({ pid, since })), nvidia)); } catch (error) { onError(error); }
         timer = setTimeout(tick, intervalMs);
         timer.unref?.();
       };
@@ -305,6 +314,7 @@ export function startSampler({ intervalMs = 1500, platform = process.platform, o
     stop() {
       stopped = true;
       clearTimeout(timer);
+      nvidia?.stop();
       if (child?.pid) { try { child.kill(); } catch { /* gone */ } }
       child = null;
     },

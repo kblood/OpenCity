@@ -10,6 +10,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, hostname, tmpdir, totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
+import { watchNvidia } from './lib/nvidia-card.mjs';
 import { cargoJobs, countTests, diskNeedMb, diskProblem, DISK_FLOOR_MB, freeDiskMb, freeMemoryMb, MEMORY, parseJob, PREPARE_MS, RUSTUP, rustCapable, rustupUrl, sha256, stepCommands } from './lib/farm-rust.mjs';
 
 const REPO = 'https://github.com/kblood/OpenCityBevy.git';
@@ -48,10 +49,12 @@ let child = null, lowDisk = null, low = Infinity, vram = 0, thrifty = false, sho
 const stopMb = Number(process.env.OPENCITY_FARM_STOP_MB) || MEMORY.stopMb;
 const freeMemory = () => freeMemoryMb(readFileSync('/proc/meminfo', 'utf8'));
 const cards = existsSync('/sys/class/drm') ? readdirSync('/sys/class/drm').map(card => `/sys/class/drm/${card}/device/mem_info_vram_used`).filter(existsSync) : [];
+const nvidia = !cards.length && existsSync('/proc/driver/nvidia/version') ? watchNvidia() : null;
 const watch = setInterval(() => {
   const free = freeMemory();
   low = Math.min(low, free);
   if (thrifty && !short && child && free < stopMb) { short = true; stopTree(child.pid); }
+  vram = Math.max(vram, nvidia?.latest().vramUsedMb ?? 0);
   for (const card of cards) { try { vram = Math.max(vram, Number(readFileSync(card, 'utf8')) / 2 ** 20); } catch { /* none */ } }
   if (!lowDisk && (lowDisk = diskProblem({ freeMb: freeDiskMb(root) })) && child) stopTree(child.pid);
 }, 500);
@@ -187,6 +190,7 @@ try {
   }
 } catch (error) { note(`error: ${error.message}`); results.push({ step: 'set-up', ok: false, error: clean(error.message) }); failed = true; }
 clearInterval(watch);
+nvidia?.stop();
 // What the packaging wrote in the game's checkout.
 if (existsSync(join(work, 'test-results', 'linux-play'))) cpSync(join(work, 'test-results', 'linux-play'), join(out, 'linux-play'), { recursive: true });
 // The program alone is over the 100 MB a result file may have, so it travels compressed.
