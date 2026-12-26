@@ -7,6 +7,8 @@ export const MACHINES = {
   lenovo: { machine: 'Lenovo-HD620', steps: ['fmt', 'clippy', 'test'], prepare: 2, release: false },
   // 15 GB of RAM and little disk: one set of dependencies, the release build's.
   mint: { machine: 'Mint2026', steps: ['build', 'smoke'], prepare: 0, release: true },
+  // Shared with a local model, so only when it is asked for.
+  n09: { machine: 'N09-Linux', steps: [], prepare: 0, release: true },
 };
 
 /** The commit of a branch name or a full commit id; `lsRemote(branch)` returns what `git ls-remote` prints. */
@@ -22,7 +24,7 @@ export function resolveSha(ref, lsRemote) {
 export function machineJobs(sha, argv = []) {
   const wanted = Object.fromEntries(Object.entries(MACHINES).map(([label, { steps }]) => [label, steps]));
   for (const arg of argv) {
-    const [, label, value] = /^--(lenovo|mint)=(.+)$/.exec(arg) ?? [];
+    const [, label, value] = /^--(lenovo|mint|n09)=(.+)$/.exec(arg) ?? [];
     if (!label) throw new Error(`unknown argument: ${arg}`);
     wanted[label] = value === 'none' ? [] : value.split(',');
     for (const step of wanted[label]) if (!STEPS.includes(step) || step === 'prepare') throw new Error(`unknown step: ${step}`);

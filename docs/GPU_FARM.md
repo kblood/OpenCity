@@ -397,6 +397,7 @@ node scripts/farm-bevy.mjs port/base                       # a branch on GitHub,
 node scripts/farm-bevy.mjs port/base --mint=none           # only Lenovo: format, clippy, tests
 node scripts/farm-bevy.mjs port/base --lenovo=none --mint=test,clippy,build,smoke   # everything on Mint
 node scripts/farm-bevy.mjs main --lenovo=none --mint=package   # the Linux play folder
+node scripts/farm-bevy.mjs port/base --lenovo=none --mint=none --n09=build,smoke   # on N09-Linux in place of Mint
 ```
 
 - **Who does what.** Lenovo-HD620 has four slow threads but over 400 GB of free disk: `fmt`, `clippy` and `test` for the

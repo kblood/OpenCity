@@ -23,6 +23,8 @@ test('one farm job per machine, in the shape the farm already allows', () => {
   }
   assert.deepEqual(machineJobs(sha, ['--mint=none', '--lenovo=fmt']).map(job => job.command.join(' ')),
     [`node scripts/farm-bevy-job.mjs --sha=${sha} --name=a1a1a1a1a1-lenovo --steps=fmt`]);
+  assert.deepEqual(machineJobs(sha, ['--mint=none', '--lenovo=none', '--n09=build,smoke']).map(job => [job.machine, job.command.join(' ')]),
+    [['N09-Linux', `node scripts/farm-bevy-job.mjs --sha=${sha} --name=a1a1a1a1a1-n09 --steps=build,smoke --release`]]);
   for (const bad of [['--mint=run'], ['--mint=prepare'], ['--desk=test'], ['--mint=none', '--lenovo=none']]) assert.throws(() => machineJobs(sha, bad), undefined, bad.join(' '));
 });
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Builds and tests a pushed OpenCityBevy branch or commit on the Linux farm machines, nothing on this PC:
 //
-//   node scripts/farm-bevy.mjs <branch|commit> [--lenovo=fmt,clippy,test|none] [--mint=build,smoke|none]
+//   node scripts/farm-bevy.mjs <branch|commit> [--lenovo=fmt,clippy,test|none] [--mint=build,smoke|none] [--n09=build,smoke]
 //
 // By default Lenovo-HD620 (CPU only, plenty of disk) checks the format, runs clippy and every test, while Mint2026 makes the
 // release build and plays the smoke on its RX 7900 XTX. Steps: fmt, clippy, test, build, smoke, package. Mint tests with the
 // release profile (little disk). Results: test-results/bevy/<commit>-<machine>/ (summary.json, a log per step, smoke/ with
-// the pictures). Exit 0 only when every step on every machine passed. docs/GPU_FARM.md "OpenCityBevy on the farm".
+// the pictures). --n09= asks N09-Linux (RTX 5090, shared with a local model) for the same as Mint; it gets nothing by itself. Exit 0 only when every step on every machine passed. docs/GPU_FARM.md "OpenCityBevy on the farm".
 import { execFileSync, spawn } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -19,7 +19,7 @@ try {
   const [ref, ...rest] = process.argv.slice(2);
   sha = resolveSha(ref, name => execFileSync('git', ['ls-remote', 'https://github.com/kblood/OpenCityBevy.git', `refs/heads/${name}`], { encoding: 'utf8', windowsHide: true, timeout: 60_000 }));
   jobs = machineJobs(sha, rest);
-} catch (error) { console.error(`farm-bevy: ${error.message}\nusage: node scripts/farm-bevy.mjs <branch|commit> [--lenovo=steps|none] [--mint=steps|none]`); process.exit(2); }
+} catch (error) { console.error(`farm-bevy: ${error.message}\nusage: node scripts/farm-bevy.mjs <branch|commit> [--lenovo=steps|none] [--mint=steps|none] [--n09=steps]`); process.exit(2); }
 
 console.log(`farm-bevy: commit ${sha}`);
 const outcomes = await Promise.all(jobs.map(({ machine, label, folder, command }) => new Promise(done => {
