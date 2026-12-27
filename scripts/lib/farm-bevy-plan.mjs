@@ -35,7 +35,7 @@ export function machineJobs(sha, argv = []) {
     const asRelease = release || wanted[label].includes('package');
     const step = names => ['node', 'scripts/farm-bevy-job.mjs', `--sha=${sha}`, `--name=${folder}`, `--steps=${names}`, ...(asRelease ? ['--release'] : [])];
     const compiles = wanted[label].some(name => name !== 'fmt');
-    const parts = [...Array(compiles ? prepare + (asRelease && !release ? 3 : 0) : 0).fill('prepare'), wanted[label].join(',')].map(step);
+    const parts = [...Array(compiles ? prepare + (asRelease && !release ? 1 : 0) : 0).fill('prepare'), wanted[label].join(',')].map(step);
     return { machine, label, folder, command: parts.flatMap((part, i) => (i ? ['&&', ...part] : part)) };
   });
   if (!jobs.length) throw new Error('nothing to do');
