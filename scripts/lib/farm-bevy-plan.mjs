@@ -31,9 +31,11 @@ export function machineJobs(sha, argv = []) {
   }
   const jobs = Object.entries(MACHINES).filter(([label]) => wanted[label].length).map(([label, { machine, prepare, release }]) => {
     const folder = `${sha.slice(0, 10)}-${label}`;
-    const step = names => ['node', 'scripts/farm-bevy-job.mjs', `--sha=${sha}`, `--name=${folder}`, `--steps=${names}`, ...(release ? ['--release'] : [])];
+    // A program for people to download is a release build wherever it is made; from nothing it takes the slow machine more steps.
+    const asRelease = release || wanted[label].includes('package');
+    const step = names => ['node', 'scripts/farm-bevy-job.mjs', `--sha=${sha}`, `--name=${folder}`, `--steps=${names}`, ...(asRelease ? ['--release'] : [])];
     const compiles = wanted[label].some(name => name !== 'fmt');
-    const parts = [...Array(compiles ? prepare : 0).fill('prepare'), wanted[label].join(',')].map(step);
+    const parts = [...Array(compiles ? prepare + (asRelease && !release ? 3 : 0) : 0).fill('prepare'), wanted[label].join(',')].map(step);
     return { machine, label, folder, command: parts.flatMap((part, i) => (i ? ['&&', ...part] : part)) };
   });
   if (!jobs.length) throw new Error('nothing to do');

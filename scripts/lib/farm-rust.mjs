@@ -46,7 +46,7 @@ export function stepCommands(name, { release = false, out = 'test-results' } = {
   const profile = release ? ['--release'] : [];
   const cargo = (...args) => ['cargo', ...args];
   switch (name) {
-    case 'prepare': return [cargo('test', '--workspace', '--locked', '--no-run', ...profile)];
+    case 'prepare': return [release ? cargo('build', '--release', '--locked') : cargo('test', '--workspace', '--locked', '--no-run')];
     case 'fmt': return [cargo('fmt', '--all', '--check')];
     case 'clippy': return [cargo('clippy', '--workspace', '--all-targets', '--locked', '--keep-going', ...profile, '--', '-D', 'warnings')];
     // First a few seconds of the whole game with no window: Bevy finds two systems that clash only when they start. If that
