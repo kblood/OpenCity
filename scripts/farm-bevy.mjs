@@ -4,7 +4,7 @@
 //   node scripts/farm-bevy.mjs <branch|commit> [--lenovo=fmt,clippy,test|none] [--mint=build,smoke|none] [--n09=build,smoke]
 //
 // By default Lenovo-HD620 (CPU only, plenty of disk) checks the format, runs clippy and every test, while Mint2026 makes the
-// release build and plays the smoke on its RX 7900 XTX. Steps: fmt, clippy, test, build, smoke, package. Mint tests with the
+// release build and plays the smoke on its RX 7900 XTX. Steps: fmt, clippy, test, coop, build, smoke, package. Mint tests with the
 // release profile (little disk). Results: test-results/bevy/<commit>-<machine>/ (summary.json, a log per step, smoke/ with
 // the pictures). --n09= asks N09-Linux (RTX 5090, shared with a local model) for the same as Mint; it gets nothing by itself. Exit 0 only when every step on every machine passed. docs/GPU_FARM.md "OpenCityBevy on the farm".
 import { execFileSync, spawn } from 'node:child_process';

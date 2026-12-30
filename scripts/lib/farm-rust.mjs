@@ -40,7 +40,7 @@ export const rustCapable = ({ platform, arch, threads, totalMb, linker }) => pla
   && threads >= 4 && totalMb >= 12_000 && Boolean(linker);
 
 // Every step there is, by name: nothing in a job's arguments becomes part of a command line.
-export const STEPS = ['prepare', 'fmt', 'clippy', 'test', 'build', 'smoke', 'package'];
+export const STEPS = ['prepare', 'fmt', 'clippy', 'test', 'coop', 'build', 'smoke', 'package'];
 /** The commands of a step, in order. `release` tests and checks with the release build's dependencies (less disk). */
 export function stepCommands(name, { release = false, out = 'test-results' } = {}) {
   const profile = release ? ['--release'] : [];
@@ -54,6 +54,8 @@ export function stepCommands(name, { release = false, out = 'test-results' } = {
     case 'test': return [cargo('test', '--workspace', '--locked', '--no-run', ...profile),
       ['sh', '-c', `exec "$CARGO_TARGET_DIR/${release ? 'release' : 'debug'}/OpenCityBevy" --headless --bot --seconds 5 --limit 90`],
       cargo('test', '--workspace', '--locked', '--no-fail-fast', ...profile)];
+    // Only the scene of two whole games against each other: for a fault of co-op that shows now and then.
+    case 'coop': return [cargo('test', '-p', 'opencity-bevy', '--test', 'coop', '--locked', '--no-fail-fast', ...profile)];
     case 'build': return [cargo('build', '--release', '--locked')];
     // Both use this commit's program: cargo does nothing when it is up to date.
     case 'smoke': return [cargo('build', '--release', '--locked'), ['node', 'scripts/smoke.mjs', '--out', `${out}/smoke`]];
