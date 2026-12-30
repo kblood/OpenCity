@@ -154,6 +154,8 @@ async function setUp() {
     // lives in the job's temp folder only.
     await must('fetching the assets', ['node', 'tools/fetch-assets.mjs'], { env: { ...env, OPENCITY_CACHE_DIR: join(tmpdir(), 'city') } });
     rmSync(join(tmpdir(), 'city'), { recursive: true, force: true });
+    // The tests read both towns from assets/city; without it they fall back to the first town alone and fail on Larkhaven.
+    if (existsSync(join(work, 'tools/join-towns.mjs'))) await must('joining the towns', ['node', 'tools/join-towns.mjs'], { env });
   }
   return () => writeFileSync(dir('built'), deps);
 }
