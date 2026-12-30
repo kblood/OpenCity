@@ -174,7 +174,7 @@ try {
     results.push({ step: name, ok: false, error: 'stopped before it ended' });
     summary();
     // The smoke's pictures go straight to the results.
-    for (const argv of stepCommands(name, { release: job.release, ...(name === 'smoke' ? { out } : {}) })) {
+    for (const argv of stepCommands(name, { release: job.release, peer: job.peer, ...(name === 'smoke' || name.startsWith('lan-') ? { out } : {}) })) {
       result = await (argv[0] === 'cargo' && argv[1] !== 'fmt' ? cargo : run)(argv, { env, log, until: name === 'prepare' ? started + PREPARE_MS : Infinity });
       if (result.code !== 0) break;
     }

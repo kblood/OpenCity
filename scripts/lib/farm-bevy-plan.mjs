@@ -23,7 +23,9 @@ export function resolveSha(ref, lsRemote) {
 /** One farm job per machine: [{ machine, label, folder, command }]. */
 export function machineJobs(sha, argv = []) {
   const wanted = Object.fromEntries(Object.entries(MACHINES).map(([label, { steps }]) => [label, steps]));
+  let peer = null;
   for (const arg of argv) {
+    if (arg.startsWith('--peer=')) { peer = arg; continue; }
     const [, label, value] = /^--(lenovo|mint|n09)=(.+)$/.exec(arg) ?? [];
     if (!label) throw new Error(`unknown argument: ${arg}`);
     wanted[label] = value === 'none' ? [] : value.split(',');
@@ -32,8 +34,9 @@ export function machineJobs(sha, argv = []) {
   const jobs = Object.entries(MACHINES).filter(([label]) => wanted[label].length).map(([label, { machine, prepare, release }]) => {
     const folder = `${sha.slice(0, 10)}-${label}`;
     // A program for people to download is a release build wherever it is made; from nothing it takes the slow machine more steps.
-    const asRelease = release || wanted[label].includes('package');
-    const step = names => ['node', 'scripts/farm-bevy-job.mjs', `--sha=${sha}`, `--name=${folder}`, `--steps=${names}`, ...(asRelease ? ['--release'] : [])];
+    // The job itself checks the address.
+    const asRelease = release || wanted[label].some(name => name === 'package' || name.startsWith('lan-'));
+    const step = names => ['node', 'scripts/farm-bevy-job.mjs', `--sha=${sha}`, `--name=${folder}`, `--steps=${names}`, ...(asRelease ? ['--release'] : []), ...(peer && names.includes('lan-join') ? [peer] : [])];
     const compiles = wanted[label].some(name => name !== 'fmt');
     const parts = [...Array(compiles ? prepare + (asRelease && !release ? 1 : 0) : 0).fill('prepare'), wanted[label].join(',')].map(step);
     return { machine, label, folder, command: parts.flatMap((part, i) => (i ? ['&&', ...part] : part)) };

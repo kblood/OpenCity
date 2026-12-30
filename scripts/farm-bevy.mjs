@@ -3,6 +3,9 @@
 //
 //   node scripts/farm-bevy.mjs <branch|commit> [--lenovo=fmt,clippy,test|none] [--mint=build,smoke|none] [--n09=build,smoke]
 //
+// Two machines against each other (docs/COOP.md), the other half started by hand: --mint=none --lenovo=lan-host lets the runner host, and
+// --lenovo=lan-join --peer=<address>:47800 lets it join a game hosted elsewhere.
+//
 // By default Lenovo-HD620 (CPU only, plenty of disk) checks the format, runs clippy and every test, while Mint2026 makes the
 // release build and plays the smoke on its RX 7900 XTX. Steps: fmt, clippy, test, coop, build, smoke, package. Mint tests with the
 // release profile (little disk). Results: test-results/bevy/<commit>-<machine>/ (summary.json, a log per step, smoke/ with
@@ -34,7 +37,7 @@ const outcomes = await Promise.all(jobs.map(({ machine, label, folder, command }
     log.write(data);
     const lines = (rest + data).split('\n');
     rest = lines.pop();
-    for (const line of lines) if (/\[bevy\]|^\[farm\]|^error|^test .*FAILED|^test result: FAILED|REFUSED|^smoke:|^FAIL /.test(line)) console.log(`${label}: ${line.trimEnd()}`);
+    for (const line of lines) if (/\[bevy\]|^\[farm\]|^play: |^\d+\.\d+\.\d+\.\d+ |^error|^test .*FAILED|^test result: FAILED|REFUSED|^smoke:|^FAIL /.test(line)) console.log(`${label}: ${line.trimEnd()}`);
   };
   child.stdout.on('data', show);
   child.stderr.on('data', show);

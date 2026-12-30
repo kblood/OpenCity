@@ -40,11 +40,17 @@ export const rustCapable = ({ platform, arch, threads, totalMb, linker }) => pla
   && threads >= 4 && totalMb >= 12_000 && Boolean(linker);
 
 // Every step there is, by name: nothing in a job's arguments becomes part of a command line.
-export const STEPS = ['prepare', 'fmt', 'clippy', 'test', 'coop', 'build', 'smoke', 'package'];
+export const STEPS = ['prepare', 'fmt', 'clippy', 'test', 'coop', 'build', 'smoke', 'package', 'lan-host', 'lan-join'];
+/** The port a `lan-host` step listens on. */
+export const LAN_PORT = 47800;
 /** The commands of a step, in order. `release` tests and checks with the release build's dependencies (less disk). */
-export function stepCommands(name, { release = false, out = 'test-results' } = {}) {
+export function stepCommands(name, { release = false, out = 'test-results', peer = '' } = {}) {
   const profile = release ? ['--release'] : [];
   const cargo = (...args) => ['cargo', ...args];
+  // One half of a game between two machines, with no picture; the other half is started on the other machine by hand. The
+  // arguments reach the program as they are: the shell only names it.
+  const half = (script, ...how) => [cargo('build', '--release', '--locked'), ['sh', '-c', 'exec "$CARGO_TARGET_DIR/release/OpenCityBevy" "$@"', 'sh',
+    '--play', `scripts/play/${script}`, ...how, '--limit', '600', '--out', `${out}/lan`]];
   switch (name) {
     case 'prepare': return [release ? cargo('build', '--release', '--locked') : cargo('test', '--workspace', '--locked', '--no-run')];
     case 'fmt': return [cargo('fmt', '--all', '--check')];
@@ -59,16 +65,20 @@ export function stepCommands(name, { release = false, out = 'test-results' } = {
     case 'build': return [cargo('build', '--release', '--locked')];
     // Both use this commit's program: cargo does nothing when it is up to date.
     case 'smoke': return [cargo('build', '--release', '--locked'), ['node', 'scripts/smoke.mjs', '--out', `${out}/smoke`]];
+    case 'lan-host': return [['hostname', '-I'], ...half('coop-lan-host.txt', '--host', String(LAN_PORT), '--name', 'Ann')];
+    case 'lan-join': return half('coop-lan-guest.txt', '--join', peer, '--name', 'Ben');
     case 'package': return [cargo('build', '--release', '--locked'), ['node', 'tools/package.mjs', '--out', `${out}/linux-play`]];
     default: throw new Error(`unknown step: ${name} (${STEPS.join(', ')})`);
   }
 }
 
+const PEER = /^(\d{1,3}\.){3}\d{1,3}:\d{1,5}$/;
+
 /** A job's arguments, checked: --sha=<40 hex> --name=<folder> --steps=a,b [--release]. */
 export function parseJob(argv) {
   const job = { release: false };
   for (const arg of argv) {
-    const [, key, value] = /^--(sha|name|steps)=(.+)$/.exec(arg) ?? [];
+    const [, key, value] = /^--(sha|name|steps|peer)=(.+)$/.exec(arg) ?? [];
     if (key) job[key] = value;
     else if (arg === '--release') job.release = true;
     else throw new Error(`unknown argument: ${arg}`);
@@ -77,6 +87,8 @@ export function parseJob(argv) {
   if (!/^[a-z0-9][a-z0-9-]{0,60}$/.test(job.name ?? '')) throw new Error('--name needs a plain folder name');
   job.steps = (job.steps ?? '').split(',');
   for (const name of job.steps) if (!STEPS.includes(name)) throw new Error(`unknown step: ${name || '(none)'} (${STEPS.join(', ')})`);
+  if (job.peer !== undefined && !PEER.test(job.peer)) throw new Error('--peer needs an address and a port, as 192.168.1.2:47800');
+  if (job.steps.includes('lan-join') && !job.peer) throw new Error('lan-join needs --peer');
   return job;
 }
 
