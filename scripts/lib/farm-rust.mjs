@@ -50,7 +50,7 @@ export function stepCommands(name, { release = false, out = 'test-results', peer
   // One half of a game between two machines, with no picture; the other half is started on the other machine by hand. The
   // arguments reach the program as they are: the shell only names it.
   const half = (script, ...how) => [cargo('build', '--release', '--locked'), ['sh', '-c', 'exec "$CARGO_TARGET_DIR/release/OpenCityBevy" "$@"', 'sh',
-    '--play', `scripts/play/${script}`, ...how, '--limit', '600', '--out', `${out}/lan`]];
+    '--play', `scripts/play/${script}`, '--draw', ...how, '--limit', '600', '--out', `${out}/lan`]];
   switch (name) {
     case 'prepare': return [release ? cargo('build', '--release', '--locked') : cargo('test', '--workspace', '--locked', '--no-run')];
     case 'fmt': return [cargo('fmt', '--all', '--check')];
