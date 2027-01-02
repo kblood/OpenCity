@@ -25,12 +25,16 @@ test('one farm job per machine, in the shape the farm already allows', () => {
     [`node scripts/farm-bevy-job.mjs --sha=${sha} --name=a1a1a1a1a1-lenovo --steps=fmt`]);
   assert.deepEqual(machineJobs(sha, ['--mint=none', '--lenovo=none', '--n09=build,smoke']).map(job => [job.machine, job.command.join(' ')]),
     [['N09-Linux', `node scripts/farm-bevy-job.mjs --sha=${sha} --name=a1a1a1a1a1-n09 --steps=build,smoke --release`]]);
+  // All the tests are two farm steps, and the whole games run even when something before them failed.
+  const halves = splitSteps(machineJobs(sha, ['--mint=none', '--lenovo=clippy,test'])[0].command).map(argv => argv.slice(-2).join(' ')).slice(-2);
+  assert.deepEqual(halves, ['--steps=clippy,test-parts --more', '--name=a1a1a1a1a1-lenovo --steps=test-whole']);
   for (const bad of [['--mint=run'], ['--mint=prepare'], ['--desk=test'], ['--mint=none', '--lenovo=none']]) assert.throws(() => machineJobs(sha, bad), undefined, bad.join(' '));
 });
 
 test('a job takes a commit, a folder name and known steps only', () => {
   const good = [`--sha=${sha}`, '--name=x-mint', '--steps=build,smoke', '--release'];
-  assert.deepEqual(parseJob(good), { release: true, sha, name: 'x-mint', steps: ['build', 'smoke'] });
+  assert.deepEqual(parseJob(good), { release: true, more: false, sha, name: 'x-mint', steps: ['build', 'smoke'] });
+  assert.equal(parseJob([...good, '--more']).more, true);
   for (const bad of [['--sha=port/base'], ['--name=../x'], ['--name=a/b'], ['--steps=test;id'], ['--steps=run'], ['--steps='], ['--config=x'], ['toString']]) {
     assert.throws(() => parseJob([...good, ...bad]), undefined, bad.join(' '));
   }
@@ -42,6 +46,12 @@ test('a job takes a commit, a folder name and known steps only', () => {
     assert.ok(made.includes('--no-run') && !tests.includes('--no-run'));
     assert.match(start.at(-1), new RegExp(`/${release ? 'release' : 'debug'}/OpenCityBevy" --headless`));
   }
+});
+
+test('the two halves of the tests leave nothing out', () => {
+  const kinds = [...stepCommands('test-parts'), ...stepCommands('test-whole')].filter(argv => argv[0] === 'cargo' && !argv.includes('--no-run'));
+  for (const argv of kinds) assert.ok(argv.includes('--workspace') && argv.includes('--no-fail-fast'));
+  assert.deepEqual(kinds.flatMap(argv => argv.filter(a => /^--(lib|bins|examples|doc|test)$/.test(a))), ['--lib', '--bins', '--examples', '--doc', '--test']);
 });
 
 test('the disk check keeps 10 GB free', () => {

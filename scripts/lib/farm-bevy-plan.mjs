@@ -33,9 +33,13 @@ export function machineJobs(sha, argv = []) {
     const folder = `${sha.slice(0, 10)}-${label}`;
     // A program for people to download is a release build wherever it is made; from nothing it takes the slow machine more steps.
     const asRelease = release || wanted[label].includes('package');
-    const step = names => ['node', 'scripts/farm-bevy-job.mjs', `--sha=${sha}`, `--name=${folder}`, `--steps=${names}`, ...(asRelease ? ['--release'] : [])];
+    const step = (names, more = false) => ['node', 'scripts/farm-bevy-job.mjs', `--sha=${sha}`, `--name=${folder}`, `--steps=${names}`, ...(asRelease ? ['--release'] : []), ...(more ? ['--more'] : [])];
     const compiles = wanted[label].some(name => name !== 'fmt');
-    const parts = [...Array(compiles ? prepare + (asRelease && !release ? 1 : 0) : 0).fill('prepare'), wanted[label].join(',')].map(step);
+    // All the tests are more than one farm step may take: the whole games come in a step of their own, after everything else.
+    const last = wanted[label].includes('test')
+      ? [step(wanted[label].map(name => (name === 'test' ? 'test-parts' : name)).join(','), true), step('test-whole')]
+      : [step(wanted[label].join(','))];
+    const parts = [...Array(compiles ? prepare + (asRelease && !release ? 1 : 0) : 0).fill('prepare').map(name => step(name)), ...last];
     return { machine, label, folder, command: parts.flatMap((part, i) => (i ? ['&&', ...part] : part)) };
   });
   if (!jobs.length) throw new Error('nothing to do');

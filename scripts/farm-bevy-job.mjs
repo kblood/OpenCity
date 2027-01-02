@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The farm side of scripts/farm-bevy.mjs: builds and tests one pushed OpenCityBevy commit on a Linux runner.
-//   node scripts/farm-bevy-job.mjs --sha=<40 hex> --name=<result folder> --steps=prepare|fmt|clippy|test|build|smoke|package,... [--release]
+//   node scripts/farm-bevy-job.mjs --sha=<40 hex> --name=<result folder> --steps=prepare|fmt|clippy|test|build|smoke|package,... [--release] [--more]
 // Every step runs even when an earlier one failed; exit 0 only when all passed. `prepare` only compiles, stops itself after 13
 // minutes and never fails: a slow machine takes several of them for its first build (the farm stops a step after 15).
 // How many compilers run side by side follows from the free memory; how many games, scripts/smoke.mjs of the game decides itself.
@@ -160,8 +160,11 @@ async function setUp() {
   return () => writeFileSync(dir('built'), deps);
 }
 
-const results = [];
-let failed = false;
+// An earlier part of the same farm job has written its steps already; they stay, and what failed there fails the last part.
+// `--more`: another part follows, so a failure is only written down here, or the farm would leave the rest out.
+const before = (() => { try { const was = JSON.parse(readFileSync(join(out, 'summary.json'), 'utf8')); return was.sha === job.sha ? was.steps.filter(({ step }) => step !== 'prepare') : []; } catch { return []; } })();
+const results = [...before];
+let failed = before.some(({ ok }) => !ok);
 const summary = () => writeFileSync(join(out, 'summary.json'), `${JSON.stringify({ schema: 'opencity.farm-bevy.v1', sha: job.sha, machine: hostname(), release: job.release, steps: results }, null, 1)}\n`);
 try {
   const built = await setUp();
@@ -169,22 +172,24 @@ try {
     low = Infinity; vram = 0;
     const begin = Date.now();
     const log = createWriteStream(join(out, `${name}.log`));
-    let result;
+    let result, text = '', bad = null;
     // Until it is done it counts as failed: whatever stops this job may leave no time to say so.
     results.push({ step: name, ok: false, error: 'stopped before it ended' });
     summary();
     // The smoke's pictures go straight to the results.
     for (const argv of stepCommands(name, { release: job.release, ...(name === 'smoke' ? { out } : {}) })) {
       result = await (argv[0] === 'cargo' && argv[1] !== 'fmt' ? cargo : run)(argv, { env, log, until: name === 'prepare' ? started + PREPARE_MS : Infinity });
-      if (result.code !== 0) break;
+      text += result.text;
+      if (result.code !== 0) { bad ??= result; if (!/^test-/.test(name) || !argv.includes('--no-fail-fast')) break; }
     }
+    result = bad ?? result;
     log.end();
     if (lowDisk) throw new Error(`disk guard stopped ${name}: ${lowDisk}`);
     if (name !== 'fmt' && result.code === 0) built();
     const seconds = Math.round((Date.now() - begin) / 100) / 10;
     const ok = result.code === 0 || name === 'prepare';
     if (name === 'prepare') rmSync(join(out, 'prepare.log'), { force: true });
-    results[results.length - 1] = { step: name, ok, exit: result.code, seconds, tests: name === 'test' ? countTests(result.text) : undefined,
+    results[results.length - 1] = { step: name, ok, exit: result.code, seconds, tests: name.startsWith('test') ? countTests(text) : undefined,
       lowestMemAvailableMb: Number.isFinite(low) ? Math.round(low) : null, highestVramMb: Math.round(vram) || undefined };
     summary();
     note(`${name}: ${result.late ? 'time is up, goes on in the next step' : ok ? 'ok' : `FAILED, exit ${result.code}`} in ${seconds} s; ${Number.isFinite(low) ? `lowest MemAvailable ${Math.round(low)} MB, highest VRAM ${Math.round(vram)} MB; ` : ''}${freeDiskMb(root)} MB of disk free`);
@@ -199,4 +204,5 @@ if (existsSync(join(work, 'test-results', 'linux-play'))) cpSync(join(work, 'tes
 const program = join(out, 'linux-play', 'OpenCityBevy');
 if (existsSync(program)) { writeFileSync(`${program}.gz`, gzipSync(readFileSync(program))); rmSync(program); }
 summary();
-process.exitCode = failed ? 1 : 0;
+if (failed && job.more) note('something failed; the next part runs all the same and fails at its end');
+process.exitCode = failed && !job.more ? 1 : 0;

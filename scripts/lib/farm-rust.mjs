@@ -40,7 +40,7 @@ export const rustCapable = ({ platform, arch, threads, totalMb, linker }) => pla
   && threads >= 4 && totalMb >= 12_000 && Boolean(linker);
 
 // Every step there is, by name: nothing in a job's arguments becomes part of a command line.
-export const STEPS = ['prepare', 'fmt', 'clippy', 'test', 'coop', 'build', 'smoke', 'package'];
+export const STEPS = ['prepare', 'fmt', 'clippy', 'test', 'test-parts', 'test-whole', 'coop', 'build', 'smoke', 'package'];
 /** The commands of a step, in order. `release` tests and checks with the release build's dependencies (less disk). */
 export function stepCommands(name, { release = false, out = 'test-results' } = {}) {
   const profile = release ? ['--release'] : [];
@@ -54,6 +54,12 @@ export function stepCommands(name, { release = false, out = 'test-results' } = {
     case 'test': return [cargo('test', '--workspace', '--locked', '--no-run', ...profile),
       ['sh', '-c', `exec "$CARGO_TARGET_DIR/${release ? 'release' : 'debug'}/OpenCityBevy" --headless --bot --seconds 5 --limit 90`],
       cargo('test', '--workspace', '--locked', '--no-fail-fast', ...profile)];
+    // The same tests in two halves, each with a farm step of its own: together they take longer than the 15 minutes a step may.
+    // The choice of crates is the same in all of them, so what one built the next one uses.
+    case 'test-parts': return [...stepCommands('test', { release }).slice(0, 2),
+      cargo('test', '--workspace', '--locked', '--no-fail-fast', '--lib', '--bins', '--examples', ...profile),
+      cargo('test', '--workspace', '--locked', '--no-fail-fast', '--doc', ...profile)];
+    case 'test-whole': return [cargo('test', '--workspace', '--locked', '--no-fail-fast', '--test', '*', ...profile)];
     // Only the scene of two whole games against each other: for a fault of co-op that shows now and then.
     case 'coop': return [cargo('test', '-p', 'opencity-bevy', '--test', 'coop', '--locked', '--no-fail-fast', ...profile)];
     case 'build': return [cargo('build', '--release', '--locked')];
@@ -64,13 +70,14 @@ export function stepCommands(name, { release = false, out = 'test-results' } = {
   }
 }
 
-/** A job's arguments, checked: --sha=<40 hex> --name=<folder> --steps=a,b [--release]. */
+/** A job's arguments, checked: --sha=<40 hex> --name=<folder> --steps=a,b [--release] [--more]. */
 export function parseJob(argv) {
-  const job = { release: false };
+  const job = { release: false, more: false };
   for (const arg of argv) {
     const [, key, value] = /^--(sha|name|steps)=(.+)$/.exec(arg) ?? [];
     if (key) job[key] = value;
     else if (arg === '--release') job.release = true;
+    else if (arg === '--more') job.more = true;
     else throw new Error(`unknown argument: ${arg}`);
   }
   if (!/^[0-9a-f]{40}$/.test(job.sha ?? '')) throw new Error('--sha needs a full commit id');
