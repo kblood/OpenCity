@@ -87,3 +87,8 @@ test('test counts add up over the crates', () => {
   assert.deepEqual(countTests(text), { passed: 5, failed: 1, ignored: 1 });
   assert.equal(countTests('error: could not compile'), null);
 });
+
+test('the co-op test has a step of its own beside the other tests', () => {
+  const steps = machineJobs('a'.repeat(40), ['--lenovo=fmt,clippy,test,coop', '--mint=none'])[0].command.filter(part => part.startsWith('--steps='));
+  assert.deepEqual(steps.slice(-3), ['--steps=fmt,clippy,test-parts', '--steps=coop', '--steps=test-whole']);
+});

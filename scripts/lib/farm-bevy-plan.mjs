@@ -35,10 +35,13 @@ export function machineJobs(sha, argv = []) {
     const asRelease = release || wanted[label].includes('package');
     const step = (names, more = false) => ['node', 'scripts/farm-bevy-job.mjs', `--sha=${sha}`, `--name=${folder}`, `--steps=${names}`, ...(asRelease ? ['--release'] : []), ...(more ? ['--more'] : [])];
     const compiles = wanted[label].some(name => name !== 'fmt');
-    // All the tests are more than one farm step may take: the whole games come in a step of their own, after everything else.
-    const last = wanted[label].includes('test')
-      ? [step(wanted[label].map(name => (name === 'test' ? 'test-parts' : name)).join(','), true), step('test-whole')]
-      : [step(wanted[label].join(','))];
+    // All the tests are more than one farm step may take: the whole games come in a step of their own, after everything else, and so
+    // does the co-op test when it is asked for together with the others (it was cut off after 90 s behind them).
+    const names = wanted[label].map(name => (name === 'test' ? 'test-parts' : name));
+    const tests = names.includes('test-parts') || names.includes('test-whole');
+    const alone = tests ? [...names.filter(name => name === 'coop'), ...(wanted[label].includes('test') || names.includes('test-whole') ? ['test-whole'] : [])] : [];
+    const groups = [names.filter(name => !alone.includes(name)).join(','), ...alone].filter(Boolean);
+    const last = groups.map((group, i) => step(group, i < groups.length - 1));
     const parts = [...Array(compiles ? prepare + (asRelease && !release ? 1 : 0) : 0).fill('prepare').map(name => step(name)), ...last];
     return { machine, label, folder, command: parts.flatMap((part, i) => (i ? ['&&', ...part] : part)) };
   });
